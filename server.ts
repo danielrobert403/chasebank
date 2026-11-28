@@ -1,5 +1,7 @@
 import express, { Request, Response } from 'express';
 import { createServer as createViteServer } from 'vite';
+import fs from 'fs';
+import path from 'path';
 import {
   INITIAL_ACCOUNTS,
   INITIAL_TRANSACTIONS,
@@ -14,15 +16,77 @@ import { AdminSettings, AuditLogItem, PendingTransferItem } from './src/types/ad
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-app.use(express.json());
+app.use(express.json({ limit: '5mb' }));
+
+// Persistent Disk Storage Path
+const DATA_DIR = path.resolve(process.cwd(), 'data');
+const STATE_FILE = path.join(DATA_DIR, 'bank-state.json');
+
+interface PersistedBankState {
+  revision: number;
+  accounts: BankAccount[];
+  transactions: Transaction[];
+  alerts: AlertNotification[];
+  adminSettings: AdminSettings;
+  pendingTransfers: PendingTransferItem[];
+  auditLogs: AuditLogItem[];
+}
 
 // Authoritative Cross-Device Bank State
+let revision = 0;
 let accounts: BankAccount[] = JSON.parse(JSON.stringify(INITIAL_ACCOUNTS));
 let transactions: Transaction[] = JSON.parse(JSON.stringify(INITIAL_TRANSACTIONS));
 let alerts: AlertNotification[] = JSON.parse(JSON.stringify(INITIAL_ALERTS));
 let adminSettings: AdminSettings = JSON.parse(JSON.stringify(INITIAL_ADMIN_SETTINGS));
 let pendingTransfers: PendingTransferItem[] = JSON.parse(JSON.stringify(INITIAL_PENDING_TRANSFERS));
 let auditLogs: AuditLogItem[] = JSON.parse(JSON.stringify(INITIAL_AUDIT_LOGS));
+
+function getFullState(): PersistedBankState {
+  return {
+    revision,
+    accounts,
+    transactions,
+    alerts,
+    adminSettings,
+    pendingTransfers,
+    auditLogs,
+  };
+}
+
+function saveStateToDisk() {
+  try {
+    if (!fs.existsSync(DATA_DIR)) {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    }
+    const tmpFile = `${STATE_FILE}.tmp`;
+    fs.writeFileSync(tmpFile, JSON.stringify(getFullState(), null, 2), 'utf-8');
+    fs.renameSync(tmpFile, STATE_FILE);
+  } catch (err) {
+    console.error('Failed to persist bank state to disk:', err);
+  }
+}
+
+function loadStateFromDisk() {
+  try {
+    if (!fs.existsSync(STATE_FILE)) return;
+    const raw = fs.readFileSync(STATE_FILE, 'utf-8');
+    const parsed = JSON.parse(raw) as Partial<PersistedBankState>;
+    if (Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
+      revision = typeof parsed.revision === 'number' ? parsed.revision : 1;
+      accounts = parsed.accounts;
+      transactions = parsed.transactions;
+      if (Array.isArray(parsed.alerts)) alerts = parsed.alerts;
+      if (parsed.adminSettings) adminSettings = parsed.adminSettings;
+      if (Array.isArray(parsed.pendingTransfers)) pendingTransfers = parsed.pendingTransfers;
+      if (Array.isArray(parsed.auditLogs)) auditLogs = parsed.auditLogs;
+      console.log(`Loaded persisted bank state (revision ${revision}, ${transactions.length} transactions).`);
+    }
+  } catch (err) {
+    console.error('Failed to load persisted bank state from disk:', err);
+  }
+}
+
+loadStateFromDisk();
 
 // Connected Realtime SSE Clients
 const sseClients = new Set<Response>();
@@ -38,16 +102,10 @@ function getRealtimeTimeString(): string {
   return new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
 }
 
-function broadcastState() {
-  const payload = JSON.stringify({
-    accounts,
-    transactions,
-    alerts,
-    adminSettings,
-    pendingTransfers,
-    auditLogs,
-  });
-
+function commitAndBroadcast() {
+  revision += 1;
+  saveStateToDisk();
+  const payload = JSON.stringify(getFullState());
   for (const client of sseClients) {
     client.write(`data: ${payload}\n\n`);
   }
@@ -61,15 +119,7 @@ app.get('/api/bank/events', (req: Request, res: Response) => {
     'Connection': 'keep-alive',
   });
 
-  const initialPayload = JSON.stringify({
-    accounts,
-    transactions,
-    alerts,
-    adminSettings,
-    pendingTransfers,
-    auditLogs,
-  });
-  res.write(`data: ${initialPayload}\n\n`);
+  res.write(`data: ${JSON.stringify(getFullState())}\n\n`);
 
   sseClients.add(res);
 
@@ -80,14 +130,33 @@ app.get('/api/bank/events', (req: Request, res: Response) => {
 
 // 2. Fetch Full State
 app.get('/api/bank/state', (_req: Request, res: Response) => {
-  res.json({
-    accounts,
-    transactions,
-    alerts,
-    adminSettings,
-    pendingTransfers,
-    auditLogs,
-  });
+  res.json(getFullState());
+});
+
+// 2.5. Restore state from client backup ONLY when server started clean (revision === 0)
+app.post('/api/bank/sync-state', (req: Request, res: Response) => {
+  const incoming = req.body as Partial<PersistedBankState>;
+  if (
+    revision === 0 &&
+    typeof incoming.revision === 'number' &&
+    incoming.revision > 0 &&
+    Array.isArray(incoming.accounts) &&
+    Array.isArray(incoming.transactions)
+  ) {
+    revision = incoming.revision;
+    accounts = incoming.accounts;
+    transactions = incoming.transactions;
+    if (Array.isArray(incoming.alerts)) alerts = incoming.alerts;
+    if (incoming.adminSettings) adminSettings = incoming.adminSettings;
+    if (Array.isArray(incoming.pendingTransfers)) pendingTransfers = incoming.pendingTransfers;
+    if (Array.isArray(incoming.auditLogs)) auditLogs = incoming.auditLogs;
+    saveStateToDisk();
+    const payload = JSON.stringify(getFullState());
+    for (const client of sseClients) {
+      client.write(`data: ${payload}\n\n`);
+    }
+  }
+  res.json({ state: getFullState() });
 });
 
 // 3. Customer Fund Transfer (Internal)
@@ -175,8 +244,8 @@ app.post('/api/bank/transfer', (req: Request, res: Response) => {
     ...auditLogs,
   ];
 
-  broadcastState();
-  res.json({ requiresApproval: false, pending: true, transaction: newTx, pendingItem });
+  commitAndBroadcast();
+  res.json({ requiresApproval: false, pending: true, transaction: newTx, pendingItem, state: getFullState() });
 });
 
 // 3.5. Inter-Bank & FedWire / FedNow / ACH Transfer
@@ -276,8 +345,8 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
     ...auditLogs,
   ];
 
-  broadcastState();
-  res.json({ requiresApproval: false, pending: true, transaction: newTx, pendingItem });
+  commitAndBroadcast();
+  res.json({ requiresApproval: false, pending: true, transaction: newTx, pendingItem, state: getFullState() });
 });
 
 // 4. Mobile Check Deposit
@@ -331,8 +400,8 @@ app.post('/api/bank/deposit', (req: Request, res: Response) => {
     ...alerts,
   ];
 
-  broadcastState();
-  res.json({ success: true, transaction: newTx });
+  commitAndBroadcast();
+  res.json({ success: true, transaction: newTx, state: getFullState() });
 });
 
 // 5. Bill Pay
@@ -367,8 +436,8 @@ app.post('/api/bank/bill-pay', (req: Request, res: Response) => {
   };
 
   transactions = [newTx, ...transactions];
-  broadcastState();
-  res.json({ success: true, transaction: newTx });
+  commitAndBroadcast();
+  res.json({ success: true, transaction: newTx, state: getFullState() });
 });
 
 // 6. Toggle Card/Account Freeze
@@ -386,8 +455,31 @@ app.post('/api/bank/toggle-freeze', (req: Request, res: Response) => {
     return acc;
   });
 
-  broadcastState();
-  res.json({ success: true });
+  commitAndBroadcast();
+  res.json({ success: true, state: getFullState() });
+});
+
+// 6.5 Update Transaction Memo
+app.post('/api/bank/update-memo', (req: Request, res: Response) => {
+  const { txId, memo } = req.body;
+  if (typeof txId === 'string') {
+    transactions = transactions.map(t => (t.id === txId ? { ...t, memo: String(memo ?? '') } : t));
+    commitAndBroadcast();
+  }
+  res.json({ success: true, state: getFullState() });
+});
+
+// 6.6 Mark Alert(s) Read
+app.post('/api/bank/alerts-read', (req: Request, res: Response) => {
+  const { id, all } = req.body;
+  if (all) {
+    alerts = alerts.map(a => ({ ...a, read: true }));
+    commitAndBroadcast();
+  } else if (typeof id === 'string') {
+    alerts = alerts.map(a => (a.id === id ? { ...a, read: true } : a));
+    commitAndBroadcast();
+  }
+  res.json({ success: true, state: getFullState() });
 });
 
 // 7. Admin: Approve Pending Transfer
@@ -400,7 +492,7 @@ app.post('/api/bank/admin-approve', (req: Request, res: Response) => {
   }
 
   if (item.status === 'Approved' || item.status === 'Rejected') {
-    return res.json({ success: true });
+    return res.json({ success: true, state: getFullState() });
   }
 
   // Update account balances (if funds were not already held on submit, deduct sender; if internal transfer, credit destination)
@@ -489,8 +581,8 @@ app.post('/api/bank/admin-approve', (req: Request, res: Response) => {
     ...alerts,
   ];
 
-  broadcastState();
-  res.json({ success: true, transaction: resultingTx });
+  commitAndBroadcast();
+  res.json({ success: true, transaction: resultingTx, state: getFullState() });
 });
 
 // 8. Admin: Decline Pending Transfer
@@ -503,7 +595,7 @@ app.post('/api/bank/admin-reject', (req: Request, res: Response) => {
   }
 
   if (item.status === 'Approved' || item.status === 'Rejected') {
-    return res.json({ success: true });
+    return res.json({ success: true, state: getFullState() });
   }
 
   // Refund held funds back to source account
@@ -563,8 +655,8 @@ app.post('/api/bank/admin-reject', (req: Request, res: Response) => {
     ...alerts,
   ];
 
-  broadcastState();
-  res.json({ success: true });
+  commitAndBroadcast();
+  res.json({ success: true, state: getFullState() });
 });
 
 // 9. Admin: Place Fraud Hold
@@ -587,8 +679,8 @@ app.post('/api/bank/admin-hold', (req: Request, res: Response) => {
     ...auditLogs,
   ];
 
-  broadcastState();
-  res.json({ success: true });
+  commitAndBroadcast();
+  res.json({ success: true, state: getFullState() });
 });
 
 // 10. Admin: Ledger Adjustment (Credit or Debit)
@@ -636,8 +728,8 @@ app.post('/api/bank/admin-adjust', (req: Request, res: Response) => {
     ...auditLogs,
   ];
 
-  broadcastState();
-  res.json({ success: true, transaction: newTx });
+  commitAndBroadcast();
+  res.json({ success: true, transaction: newTx, state: getFullState() });
 });
 
 // 11. Admin: Update Policy Settings
@@ -657,8 +749,8 @@ app.post('/api/bank/admin-settings', (req: Request, res: Response) => {
     ...auditLogs,
   ];
 
-  broadcastState();
-  res.json({ success: true, adminSettings });
+  commitAndBroadcast();
+  res.json({ success: true, adminSettings, state: getFullState() });
 });
 
 // Attach Vite SPA Middleware

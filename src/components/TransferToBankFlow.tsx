@@ -279,7 +279,9 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
   };
 
   const bankTransferHistory = transactions.filter(
-    (tx) => tx.merchantLogoKey === 'transfer' || tx.referenceNumber.startsWith('WIRE') || tx.referenceNumber.startsWith('TRF')
+    (tx) =>
+      tx.merchantLogoKey === 'transfer' ||
+      (tx.amount < 0 && (tx.referenceNumber.startsWith('WIRE') || tx.referenceNumber.startsWith('TRF')))
   );
 
   const filteredBanks = MAJOR_US_BANKS.filter(

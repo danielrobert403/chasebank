@@ -22,8 +22,8 @@ export const RecentTransactions: React.FC<RecentTransactionsProps> = ({
     ? transactions.filter(t => t.accountId === selectedAccountId)
     : transactions;
 
-  // Show the 5 iconic transactions from the screenshot
-  const displayList = filtered.slice(0, 5);
+  // Show recent transactions
+  const displayList = filtered.slice(0, 8);
 
   return (
     <div className="bg-white rounded-xl border border-slate-200/90 shadow-xs p-5 sm:p-6">
