@@ -41,7 +41,7 @@ import {
 import { BankAccount, Transaction, AlertNotification } from './types/bank';
 import { AdminSettings, AuditLogItem, PendingTransferItem } from './types/admin';
 
-const STORAGE_KEY = 'chase_bank_state_v1';
+const STORAGE_KEY = 'chase_bank_state_v3';
 
 interface CachedBankState {
   revision: number;

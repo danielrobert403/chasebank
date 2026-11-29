@@ -9,8 +9,8 @@ export const INITIAL_ACCOUNTS: BankAccount[] = [
     lastFour: '3421',
     fullAccountNumber: '492019483421',
     routingNumber: '021000021',
-    balance: 202194.65,
-    availableBalance: 202194.65,
+    balance: 180694.65,
+    availableBalance: 180694.65,
     isLocked: false,
   },
   {
@@ -54,6 +54,20 @@ export const INITIAL_ACCOUNTS: BankAccount[] = [
 ];
 
 export const INITIAL_TRANSACTIONS: Transaction[] = [
+  {
+    id: 'tx-dw-21500',
+    accountId: 'chk-3421',
+    date: 'Nov 25, 2026',
+    isoDate: '2026-11-25',
+    description: 'Drum Workshop Inc. (Ally Bank)',
+    subtext: 'FedWire Transfer · Acct ····0043',
+    category: 'Other',
+    amount: -21500.00,
+    status: 'Pending',
+    merchantLogoKey: 'transfer',
+    referenceNumber: 'WIRE-964820116',
+    memo: "Payment for a custom DW Collector's Series 5-piece shell pack and DW 9000 Series hardware",
+  },
   {
     id: 'tx-1',
     accountId: 'chk-3421',
@@ -225,18 +239,19 @@ export const INITIAL_ADMIN_SETTINGS = {
 
 export const INITIAL_PENDING_TRANSFERS = [
   {
-    id: 'ptx-101',
-    txId: 'tx-pending-1',
+    id: 'ptx-dw-21500',
+    txId: 'tx-dw-21500',
     fromAccountId: 'chk-3421',
-    fromAccountName: 'Dream Total Checking (...3421)',
-    toRecipient: 'Vanguard Group Investment Wire',
-    amount: 1750.00,
-    date: 'Nov 05, 2026',
-    timestamp: 'Nov 05, 2026 · 5:12 PM',
-    memo: 'Quarterly Brokerage Index Fund Contribution',
+    fromAccountName: 'Dream Total Checking (···3421)',
+    toRecipient: 'Drum Workshop Inc. · Ally Bank (···0043)',
+    fundsHeld: true,
+    amount: 21500.00,
+    date: 'Nov 25, 2026',
+    timestamp: 'Wed, Nov 25, 2026 · 2:15 PM',
+    memo: "FedWire: Payment for a custom DW Collector's Series 5-piece shell pack and DW 9000 Series hardware (ABA: 124003116)",
     status: 'Pending Review' as const,
-    riskScore: 'Medium' as const,
-    flagReason: 'Amount exceeds $1,000 approval threshold',
+    riskScore: 'High' as const,
+    flagReason: 'FedWire outbound transfer awaiting settlement decision',
   },
 ];
 
