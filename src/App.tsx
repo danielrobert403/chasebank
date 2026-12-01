@@ -37,11 +37,12 @@ import {
   INITIAL_ADMIN_SETTINGS,
   INITIAL_PENDING_TRANSFERS,
   INITIAL_AUDIT_LOGS,
+  INITIAL_SUPPORT_MESSAGES,
 } from './data/mockBankData';
 import { BankAccount, Transaction, AlertNotification } from './types/bank';
-import { AdminSettings, AuditLogItem, PendingTransferItem } from './types/admin';
+import { AdminSettings, AuditLogItem, PendingTransferItem, SupportMessage } from './types/admin';
 
-const STORAGE_KEY = 'chase_bank_state_v4';
+const STORAGE_KEY = 'chase_bank_state_v5';
 
 interface CachedBankState {
   revision: number;
@@ -51,6 +52,7 @@ interface CachedBankState {
   adminSettings: AdminSettings;
   pendingTransfers: PendingTransferItem[];
   auditLogs: AuditLogItem[];
+  supportMessages: SupportMessage[];
 }
 
 function loadCachedState(): CachedBankState | null {
@@ -64,9 +66,12 @@ function loadCachedState(): CachedBankState | null {
         accounts: parsed.accounts,
         transactions: parsed.transactions,
         alerts: Array.isArray(parsed.alerts) ? parsed.alerts : INITIAL_ALERTS,
-        adminSettings: parsed.adminSettings || INITIAL_ADMIN_SETTINGS,
+        adminSettings: parsed.adminSettings
+          ? { ...INITIAL_ADMIN_SETTINGS, ...parsed.adminSettings }
+          : INITIAL_ADMIN_SETTINGS,
         pendingTransfers: Array.isArray(parsed.pendingTransfers) ? parsed.pendingTransfers : INITIAL_PENDING_TRANSFERS,
         auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : INITIAL_AUDIT_LOGS,
+        supportMessages: Array.isArray(parsed.supportMessages) ? parsed.supportMessages : INITIAL_SUPPORT_MESSAGES,
       };
     }
   } catch {
@@ -97,6 +102,7 @@ export default function App() {
   const [adminSettings, setAdminSettings] = useState<AdminSettings>(initialCached?.adminSettings ?? INITIAL_ADMIN_SETTINGS);
   const [pendingTransfers, setPendingTransfers] = useState<PendingTransferItem[]>(initialCached?.pendingTransfers ?? INITIAL_PENDING_TRANSFERS);
   const [auditLogs, setAuditLogs] = useState<AuditLogItem[]>(initialCached?.auditLogs ?? INITIAL_AUDIT_LOGS);
+  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>(initialCached?.supportMessages ?? INITIAL_SUPPORT_MESSAGES);
 
   // Filtered account state on recent transactions
   const [filteredAccountId, setFilteredAccountId] = useState<string | null>(null);
@@ -124,6 +130,7 @@ export default function App() {
     adminSettings?: AdminSettings;
     pendingTransfers?: PendingTransferItem[];
     auditLogs?: AuditLogItem[];
+    supportMessages?: SupportMessage[];
   }) => {
     if (typeof data.revision === 'number') {
       currentRevisionRef.current = data.revision;
@@ -131,9 +138,10 @@ export default function App() {
     if (data.accounts) setAccounts(data.accounts);
     if (data.transactions) setTransactions(data.transactions);
     if (data.alerts) setAlerts(data.alerts);
-    if (data.adminSettings) setAdminSettings(data.adminSettings);
+    if (data.adminSettings) setAdminSettings({ ...INITIAL_ADMIN_SETTINGS, ...data.adminSettings });
     if (data.pendingTransfers) setPendingTransfers(data.pendingTransfers);
     if (data.auditLogs) setAuditLogs(data.auditLogs);
+    if (data.supportMessages) setSupportMessages(data.supportMessages);
 
     try {
       if (data.accounts && data.transactions) {
@@ -144,9 +152,10 @@ export default function App() {
             accounts: data.accounts,
             transactions: data.transactions,
             alerts: data.alerts ?? INITIAL_ALERTS,
-            adminSettings: data.adminSettings ?? INITIAL_ADMIN_SETTINGS,
+            adminSettings: data.adminSettings ? { ...INITIAL_ADMIN_SETTINGS, ...data.adminSettings } : INITIAL_ADMIN_SETTINGS,
             pendingTransfers: data.pendingTransfers ?? INITIAL_PENDING_TRANSFERS,
             auditLogs: data.auditLogs ?? INITIAL_AUDIT_LOGS,
+            supportMessages: data.supportMessages ?? INITIAL_SUPPORT_MESSAGES,
           })
         );
       }
@@ -424,6 +433,45 @@ export default function App() {
       .catch(() => {});
   };
 
+  // Live Customer Service Messaging
+  const handleSendCustomerMessage = (text: string) => {
+    fetch('/api/bank/support-message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sender: 'user', senderName: 'Paulina Villarreal', text }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data?.state) applyServerState(data.state);
+      })
+      .catch(err => console.error('Failed to send support message', err));
+  };
+
+  const handleSendAdminSupportReply = (text: string) => {
+    fetch('/api/bank/support-message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sender: 'banker', senderName: 'Chase Priority Support', text }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data?.state) applyServerState(data.state);
+      })
+      .catch(err => console.error('Failed to send support reply', err));
+  };
+
+  const handleMarkSupportRead = () => {
+    fetch('/api/bank/support-read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data?.state) applyServerState(data.state);
+      })
+      .catch(() => {});
+  };
+
   const handlePayTransferClick = (account: BankAccount) => {
     setTransferFromAccount(account);
     setIsTransferModalOpen(true);
@@ -448,6 +496,9 @@ export default function App() {
         onAdjustLedgerBalance={handleAdjustLedgerBalance}
         pendingTransfers={pendingTransfers}
         auditLogs={auditLogs}
+        supportMessages={supportMessages}
+        onSendSupportReply={handleSendAdminSupportReply}
+        onMarkSupportRead={handleMarkSupportRead}
         onExitAdmin={() => setLoggedInRole('user')}
         onLogoutAdmin={handleLogout}
       />
@@ -640,7 +691,12 @@ export default function App() {
 
           {/* TAB 6: CUSTOMER SERVICE */}
           {activeTab === 'customer-service' && (
-            <CustomerServiceView />
+            <CustomerServiceView
+              messages={supportMessages}
+              customerServicePhone={adminSettings.customerServicePhone || '1-800-432-3117'}
+              fraudHotlinePhone={adminSettings.fraudHotlinePhone || '1-800-955-9060'}
+              onSendMessage={handleSendCustomerMessage}
+            />
           )}
 
         </main>

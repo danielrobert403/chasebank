@@ -235,7 +235,20 @@ export const INITIAL_ADMIN_SETTINGS = {
   autoFraudFilter: true,
   allowInternationalWires: true,
   ledgerBalanceNote: 'Standard Operations Balance Verified',
+  customerServicePhone: '1-800-432-3117',
+  fraudHotlinePhone: '1-800-955-9060',
 };
+
+export const INITIAL_SUPPORT_MESSAGES = [
+  {
+    id: 'msg-1',
+    sender: 'banker' as const,
+    senderName: 'Chase Priority Support',
+    text: 'Hello Paulina! Welcome to Chase Bank Dedicated Priority Support. How can I assist you with your checking, savings, or cards today?',
+    time: '10:00 AM',
+    readByAdmin: true,
+  },
+];
 
 export const INITIAL_PENDING_TRANSFERS = [
   {

@@ -1,23 +1,27 @@
-import React, { useState } from 'react';
-import { Headphones, Phone, MessageSquare, MapPin, Send, UserCheck, Clock, ShieldCheck } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { MessageCircle, ExternalLink, MapPin, Send, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { SupportMessage } from '../../types/admin';
 
-interface ChatMessage {
-  id: string;
-  sender: 'banker' | 'user';
-  text: string;
-  time: string;
+interface CustomerServiceViewProps {
+  messages: SupportMessage[];
+  customerServicePhone: string;
+  fraudHotlinePhone: string;
+  onSendMessage: (text: string) => void;
 }
 
-export const CustomerServiceView: React.FC = () => {
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: '1',
-      sender: 'banker',
-      text: 'Hello Paulina! Welcome to My Dream Bank Dedicated Priority Support. How can I assist you with your checking, savings, or cards today?',
-      time: '10:00 AM',
-    },
-  ]);
+export const CustomerServiceView: React.FC<CustomerServiceViewProps> = ({
+  messages,
+  customerServicePhone,
+  fraudHotlinePhone,
+  onSendMessage,
+}) => {
   const [inputText, setInputText] = useState('');
+  const [appointmentBooked, setAppointmentBooked] = useState(false);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages]);
 
   const quickQuestions = [
     'What is my routing number?',
@@ -27,41 +31,13 @@ export const CustomerServiceView: React.FC = () => {
   ];
 
   const handleSend = (textToSend?: string) => {
-    const text = textToSend || inputText;
-    if (!text.trim()) return;
+    const text = (textToSend ?? inputText).trim();
+    if (!text) return;
 
-    const userMsg: ChatMessage = {
-      id: Date.now().toString(),
-      sender: 'user',
-      text: text,
-      time: 'Just now',
-    };
-
-    setMessages((prev) => [...prev, userMsg]);
-    setInputText('');
-
-    // Simulated banker response
-    setTimeout(() => {
-      let reply = "Thank you for reaching out, Paulina. I have reviewed your accounts and can confirm that all your balances are verified and in good standing. Is there anything else you'd like me to look into?";
-      const lower = text.toLowerCase();
-      if (lower.includes('routing')) {
-        reply = 'Your routing number (ABA) for My Dream Bank is 021000021. You can use this for domestic wires and direct payroll deposits.';
-      } else if (lower.includes('foreign') || lower.includes('travel')) {
-        reply = 'Your Dream Freedom Unlimited® card features zero foreign transaction fees abroad! You can also easily activate travel notices under Account Services.';
-      } else if (lower.includes('dispute')) {
-        reply = 'To dispute a charge, simply tap any item in your Recent Transactions list and select "Dispute this charge". Our fraud resolution team will immediately issue a provisional credit while we investigate.';
-      } else if (lower.includes('deposit') || lower.includes('clear')) {
-        reply = 'Mobile check deposits submitted before 9:00 PM ET are typically credited next morning. In this app, mobile deposits clear immediately for your convenience!';
-      }
-
-      const bankerMsg: ChatMessage = {
-        id: (Date.now() + 1).toString(),
-        sender: 'banker',
-        text: reply,
-        time: 'Just now',
-      };
-      setMessages((prev) => [...prev, bankerMsg]);
-    }, 800);
+    onSendMessage(text);
+    if (!textToSend) {
+      setInputText('');
+    }
   };
 
   return (
@@ -70,23 +46,23 @@ export const CustomerServiceView: React.FC = () => {
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6">
         <h1 className="text-xl font-bold text-slate-900 tracking-tight">Customer Support & Priority Concierge</h1>
         <p className="text-xs text-slate-500 mt-1">
-          Connect with dedicated My Dream Bank representatives 24 hours a day, 7 days a week.
+          Connect with dedicated Chase Bank representatives 24 hours a day, 7 days a week.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Live Chat with Banker (7 cols) */}
+        {/* Live Chat with Customer Service Specialist (7 cols) */}
         <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 shadow-xs flex flex-col h-[520px]">
           {/* Chat Header */}
           <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between bg-slate-50/60 rounded-t-xl">
             <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-full bg-blue-700 text-white flex items-center justify-center font-bold text-xs">
-                MDB
+              <div className="w-8 h-8 rounded-full bg-[#0A4D8C] text-white flex items-center justify-center font-bold text-xs">
+                CS
               </div>
               <div>
-                <h3 className="font-bold text-xs text-slate-900">David Ross · Senior Banker Specialist</h3>
+                <h3 className="font-bold text-xs text-slate-900">Chase Priority Support Desk</h3>
                 <span className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Online · Average reply &lt; 1 min
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Online · Live Specialist Messaging
                 </span>
               </div>
             </div>
@@ -99,6 +75,9 @@ export const CustomerServiceView: React.FC = () => {
                 key={m.id}
                 className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
               >
+                <span className="text-[10px] font-semibold text-slate-400 mb-0.5 px-1">
+                  {m.sender === 'user' ? 'You' : m.senderName}
+                </span>
                 <div
                   className={`max-w-[80%] rounded-2xl p-3 leading-relaxed ${
                     m.sender === 'user'
@@ -113,6 +92,7 @@ export const CustomerServiceView: React.FC = () => {
                 </span>
               </div>
             ))}
+            <div ref={messagesEndRef} />
           </div>
 
           {/* Quick Question Chips */}
@@ -120,6 +100,7 @@ export const CustomerServiceView: React.FC = () => {
             {quickQuestions.map((q, idx) => (
               <button
                 key={idx}
+                type="button"
                 onClick={() => handleSend(q)}
                 className="whitespace-nowrap px-2.5 py-1 text-[11px] bg-white border border-slate-200 hover:border-blue-400 text-slate-700 rounded-full transition-colors cursor-pointer shrink-0"
               >
@@ -140,12 +121,13 @@ export const CustomerServiceView: React.FC = () => {
               type="text"
               value={inputText}
               onChange={(e) => setInputText(e.target.value)}
-              placeholder="Ask a question or describe an issue..."
+              placeholder="Ask a question or message customer service..."
               className="flex-1 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500"
             />
             <button
               type="submit"
               className="bg-[#0A4D8C] hover:bg-[#083E72] text-white p-2 rounded-xl transition-colors cursor-pointer"
+              aria-label="Send message"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -155,25 +137,45 @@ export const CustomerServiceView: React.FC = () => {
         {/* Support Channels & Branch (5 cols) */}
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-3">
-            <h3 className="font-bold text-sm text-slate-900">Direct Phone Channels</h3>
+            <h3 className="font-bold text-sm text-slate-900">Direct WhatsApp Support</h3>
             
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-              <div className="flex items-center gap-2 font-bold text-slate-900 mb-1">
-                <Phone className="w-4 h-4 text-blue-700" />
-                <span>24/7 General Customer Service</span>
+            <a
+              href={`https://wa.me/${customerServicePhone.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block p-3.5 bg-emerald-50/60 hover:bg-emerald-50 rounded-xl border border-emerald-200/90 text-xs transition-colors group"
+            >
+              <div className="flex items-center justify-between font-bold text-slate-900 mb-1">
+                <div className="flex items-center gap-2">
+                  <MessageCircle className="w-4 h-4 text-[#16A34A]" />
+                  <span>24/7 General Customer Service (WhatsApp)</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-emerald-700 opacity-70 group-hover:opacity-100" />
               </div>
-              <p className="font-mono text-blue-700 font-bold text-sm">1-800-432-3117</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Wait time: Less than 2 minutes</p>
-            </div>
+              <span className="font-mono text-emerald-700 font-bold text-sm block">
+                {customerServicePhone}
+              </span>
+              <p className="text-[11px] text-slate-600 mt-0.5">Tap to message on WhatsApp · Reply in minutes</p>
+            </a>
 
-            <div className="p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-              <div className="flex items-center gap-2 font-bold text-slate-900 mb-1">
-                <ShieldCheck className="w-4 h-4 text-red-600" />
-                <span>Priority Fraud Hotlines</span>
+            <a
+              href={`https://wa.me/${fraudHotlinePhone.replace(/\D/g, '')}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block p-3.5 bg-slate-50 hover:bg-slate-100/80 rounded-xl border border-slate-200 text-xs transition-colors group"
+            >
+              <div className="flex items-center justify-between font-bold text-slate-900 mb-1">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-red-600" />
+                  <span>Priority Fraud Support (WhatsApp)</span>
+                </div>
+                <ExternalLink className="w-3.5 h-3.5 text-slate-400 group-hover:text-slate-700" />
               </div>
-              <p className="font-mono text-red-600 font-bold text-sm">1-800-955-9060</p>
-              <p className="text-[11px] text-slate-500 mt-0.5">Immediate 24/7 emergency dispatch</p>
-            </div>
+              <span className="font-mono text-red-600 font-bold text-sm block">
+                {fraudHotlinePhone}
+              </span>
+              <p className="text-[11px] text-slate-500 mt-0.5">24/7 emergency WhatsApp dispatch</p>
+            </a>
           </div>
 
           <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5">
@@ -186,12 +188,20 @@ export const CustomerServiceView: React.FC = () => {
               <p>500 University St, Suite 100, Seattle, WA 98101</p>
               <p className="text-slate-400 font-mono text-[11px]">0.4 miles away · Open today until 5:00 PM</p>
               <div className="pt-2">
-                <button
-                  onClick={() => alert('Appointment schedule booked with branch representative.')}
-                  className="px-3 py-1.5 bg-blue-50 text-blue-800 font-semibold rounded-lg hover:bg-blue-100 transition-colors text-xs cursor-pointer"
-                >
-                  Schedule in-person appointment
-                </button>
+                {appointmentBooked ? (
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 font-semibold rounded-lg text-xs">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Appointment request booked with branch representative.</span>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setAppointmentBooked(true)}
+                    className="px-3 py-1.5 bg-blue-50 text-blue-800 font-semibold rounded-lg hover:bg-blue-100 transition-colors text-xs cursor-pointer"
+                  >
+                    Schedule in-person appointment
+                  </button>
+                )}
               </div>
             </div>
           </div>

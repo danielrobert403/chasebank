@@ -9,9 +9,10 @@ import {
   INITIAL_ADMIN_SETTINGS,
   INITIAL_PENDING_TRANSFERS,
   INITIAL_AUDIT_LOGS,
+  INITIAL_SUPPORT_MESSAGES,
 } from './src/data/mockBankData';
 import { BankAccount, Transaction, AlertNotification } from './src/types/bank';
-import { AdminSettings, AuditLogItem, PendingTransferItem } from './src/types/admin';
+import { AdminSettings, AuditLogItem, PendingTransferItem, SupportMessage } from './src/types/admin';
 
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
@@ -30,6 +31,7 @@ interface PersistedBankState {
   adminSettings: AdminSettings;
   pendingTransfers: PendingTransferItem[];
   auditLogs: AuditLogItem[];
+  supportMessages: SupportMessage[];
 }
 
 // Authoritative Cross-Device Bank State
@@ -40,6 +42,7 @@ let alerts: AlertNotification[] = JSON.parse(JSON.stringify(INITIAL_ALERTS));
 let adminSettings: AdminSettings = JSON.parse(JSON.stringify(INITIAL_ADMIN_SETTINGS));
 let pendingTransfers: PendingTransferItem[] = JSON.parse(JSON.stringify(INITIAL_PENDING_TRANSFERS));
 let auditLogs: AuditLogItem[] = JSON.parse(JSON.stringify(INITIAL_AUDIT_LOGS));
+let supportMessages: SupportMessage[] = JSON.parse(JSON.stringify(INITIAL_SUPPORT_MESSAGES));
 
 function getFullState(): PersistedBankState {
   return {
@@ -50,6 +53,7 @@ function getFullState(): PersistedBankState {
     adminSettings,
     pendingTransfers,
     auditLogs,
+    supportMessages,
   };
 }
 
@@ -76,9 +80,10 @@ function loadStateFromDisk() {
       accounts = parsed.accounts;
       transactions = parsed.transactions;
       if (Array.isArray(parsed.alerts)) alerts = parsed.alerts;
-      if (parsed.adminSettings) adminSettings = parsed.adminSettings;
+      if (parsed.adminSettings) adminSettings = { ...INITIAL_ADMIN_SETTINGS, ...parsed.adminSettings };
       if (Array.isArray(parsed.pendingTransfers)) pendingTransfers = parsed.pendingTransfers;
       if (Array.isArray(parsed.auditLogs)) auditLogs = parsed.auditLogs;
+      if (Array.isArray(parsed.supportMessages)) supportMessages = parsed.supportMessages;
       console.log(`Loaded persisted bank state (revision ${revision}, ${transactions.length} transactions).`);
     }
   } catch (err) {
@@ -147,9 +152,10 @@ app.post('/api/bank/sync-state', (req: Request, res: Response) => {
     accounts = incoming.accounts;
     transactions = incoming.transactions;
     if (Array.isArray(incoming.alerts)) alerts = incoming.alerts;
-    if (incoming.adminSettings) adminSettings = incoming.adminSettings;
+    if (incoming.adminSettings) adminSettings = { ...INITIAL_ADMIN_SETTINGS, ...incoming.adminSettings };
     if (Array.isArray(incoming.pendingTransfers)) pendingTransfers = incoming.pendingTransfers;
     if (Array.isArray(incoming.auditLogs)) auditLogs = incoming.auditLogs;
+    if (Array.isArray(incoming.supportMessages)) supportMessages = incoming.supportMessages;
     saveStateToDisk();
     const payload = JSON.stringify(getFullState());
     for (const client of sseClients) {
@@ -751,6 +757,59 @@ app.post('/api/bank/admin-settings', (req: Request, res: Response) => {
 
   commitAndBroadcast();
   res.json({ success: true, adminSettings, state: getFullState() });
+});
+
+// 12. Live Customer Service Messaging (Customer <-> Admin)
+app.post('/api/bank/support-message', (req: Request, res: Response) => {
+  const { sender, text, senderName } = req.body;
+  const cleanText = typeof text === 'string' ? text.trim() : '';
+
+  if (!cleanText || (sender !== 'user' && sender !== 'banker')) {
+    return res.status(400).json({ error: 'Invalid support message payload' });
+  }
+
+  const newMsg: SupportMessage = {
+    id: `msg-${Date.now()}`,
+    sender,
+    senderName:
+      typeof senderName === 'string' && senderName.trim()
+        ? senderName.trim()
+        : sender === 'user'
+          ? 'Paulina Villarreal'
+          : 'Chase Priority Support',
+    text: cleanText,
+    time: getRealtimeTimeString(),
+    readByAdmin: sender === 'banker',
+  };
+
+  if (sender === 'banker') {
+    supportMessages = supportMessages.map(m => ({ ...m, readByAdmin: true }));
+    auditLogs = [
+      {
+        id: `log-${Date.now()}`,
+        timestamp: getRealtimeTimeString(),
+        operator: 'OP-8492 (Super Admin)',
+        action: 'SUPPORT_REPLY_SENT',
+        details: `Replied to customer support chat: "${cleanText.slice(0, 80)}${cleanText.length > 80 ? '...' : ''}"`,
+        severity: 'info',
+      },
+      ...auditLogs,
+    ];
+  }
+
+  supportMessages = [...supportMessages, newMsg];
+  commitAndBroadcast();
+  res.json({ success: true, message: newMsg, state: getFullState() });
+});
+
+// 13. Mark Customer Support Messages Read by Admin
+app.post('/api/bank/support-read', (_req: Request, res: Response) => {
+  const hasUnread = supportMessages.some(m => m.sender === 'user' && !m.readByAdmin);
+  if (hasUnread) {
+    supportMessages = supportMessages.map(m => ({ ...m, readByAdmin: true }));
+    commitAndBroadcast();
+  }
+  res.json({ success: true, state: getFullState() });
 });
 
 // Attach Vite SPA Middleware

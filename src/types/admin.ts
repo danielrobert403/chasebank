@@ -5,6 +5,17 @@ export interface AdminSettings {
   autoFraudFilter: boolean;
   allowInternationalWires: boolean;
   ledgerBalanceNote: string;
+  customerServicePhone: string;
+  fraudHotlinePhone: string;
+}
+
+export interface SupportMessage {
+  id: string;
+  sender: 'user' | 'banker';
+  senderName: string;
+  text: string;
+  time: string;
+  readByAdmin?: boolean;
 }
 
 export interface AuditLogItem {

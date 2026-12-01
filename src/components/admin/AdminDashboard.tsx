@@ -21,9 +21,12 @@ import {
   TrendingDown,
   Building2,
   User,
+  MessageSquare,
+  MessageCircle,
+  Send,
 } from 'lucide-react';
 import { BankAccount, Transaction } from '../../types/bank';
-import { AdminSettings, AuditLogItem, PendingTransferItem } from '../../types/admin';
+import { AdminSettings, AuditLogItem, PendingTransferItem, SupportMessage } from '../../types/admin';
 
 interface AdminDashboardProps {
   accounts: BankAccount[];
@@ -36,6 +39,9 @@ interface AdminDashboardProps {
   onAdjustLedgerBalance: (accountId: string, amount: number, memo: string) => void;
   pendingTransfers: PendingTransferItem[];
   auditLogs: AuditLogItem[];
+  supportMessages: SupportMessage[];
+  onSendSupportReply: (text: string) => void;
+  onMarkSupportRead: () => void;
   onExitAdmin: () => void;
   onLogoutAdmin: () => void;
 }
@@ -51,15 +57,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onAdjustLedgerBalance,
   pendingTransfers,
   auditLogs,
+  supportMessages,
+  onSendSupportReply,
+  onMarkSupportRead,
   onExitAdmin,
   onLogoutAdmin,
 }) => {
-  const [activeTab, setActiveTab] = useState<'queue' | 'controls' | 'history' | 'audit'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'support' | 'controls' | 'history' | 'audit'>('queue');
   const [adjustAmountStr, setAdjustAmountStr] = useState('');
   const [adjustType, setAdjustType] = useState<'credit' | 'debit'>('credit');
   const [adjustMemo, setAdjustMemo] = useState('Administrative Treasury Adjustment');
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+
+  // Support Chat & Customer Service Phone State
+  const [replyText, setReplyText] = useState('');
+  const [csPhoneInput, setCsPhoneInput] = useState(adminSettings.customerServicePhone || '1-800-432-3117');
+  const [fraudPhoneInput, setFraudPhoneInput] = useState(adminSettings.fraudHotlinePhone || '1-800-955-9060');
+  const [phoneSavedMsg, setPhoneSavedMsg] = useState('');
+  const chatEndRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    setCsPhoneInput(adminSettings.customerServicePhone || '1-800-432-3117');
+    setFraudPhoneInput(adminSettings.fraudHotlinePhone || '1-800-955-9060');
+  }, [adminSettings.customerServicePhone, adminSettings.fraudHotlinePhone]);
+
+  React.useEffect(() => {
+    if (activeTab === 'support') {
+      chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      if (supportMessages.some(m => m.sender === 'user' && !m.readByAdmin)) {
+        onMarkSupportRead();
+      }
+    }
+  }, [activeTab, supportMessages, onMarkSupportRead]);
 
   // Main checking account (...3421)
   const mainAccount = accounts.find(a => a.type === 'checking') || accounts[0];
@@ -75,6 +105,29 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setAdjustAmountStr('');
     setTimeout(() => setAdjustSuccessMsg(''), 3500);
   };
+
+  const handleSaveSupportPhones = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanCs = csPhoneInput.trim();
+    const cleanFraud = fraudPhoneInput.trim();
+    if (!cleanCs || !cleanFraud) return;
+    onUpdateAdminSettings({
+      customerServicePhone: cleanCs,
+      fraudHotlinePhone: cleanFraud,
+    });
+    setPhoneSavedMsg('Customer service WhatsApp numbers updated and synced live.');
+    setTimeout(() => setPhoneSavedMsg(''), 3500);
+  };
+
+  const handleSendReply = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = replyText.trim();
+    if (!clean) return;
+    onSendSupportReply(clean);
+    setReplyText('');
+  };
+
+  const unreadSupportCount = supportMessages.filter(m => m.sender === 'user' && !m.readByAdmin).length;
 
   const pendingCount = pendingTransfers.filter(t => t.status === 'Pending Review' || t.status === 'Fraud Hold').length;
   const pendingTotal = pendingTransfers
@@ -208,7 +261,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         </div>
 
         {/* Tab Navigation in Clean Segmented Style */}
-        <div className="flex items-center gap-1.5 border-b border-slate-200 pb-2">
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-200 pb-2">
           <button
             onClick={() => setActiveTab('queue')}
             className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
@@ -219,6 +272,26 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <Clock className="w-3.5 h-3.5" />
             <span>Transfer Approval Queue ({pendingCount})</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setActiveTab('support');
+              onMarkSupportRead();
+            }}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+              activeTab === 'support'
+                ? 'bg-[#1170C3] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Customer Support &amp; WhatsApp</span>
+            {unreadSupportCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white leading-none">
+                {unreadSupportCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -360,6 +433,135 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <p className="text-slate-500 mt-1">All transfers on the main account have been verified and processed.</p>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 1.5: CUSTOMER SUPPORT CHAT & PHONE SETTINGS */}
+        {activeTab === 'support' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            {/* Live Support Chat Thread (7 cols) */}
+            <div className="lg:col-span-7 bg-white border border-slate-200/90 rounded-xl shadow-xs flex flex-col h-[540px]">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70 rounded-t-xl">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Live Customer Service Chat · Paulina Villarreal</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Incoming customer texts arrive here in real time. Replies post directly to the customer&apos;s support chat.
+                  </p>
+                </div>
+                <span className="text-[10px] font-mono font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                  Live Agent Desk
+                </span>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-5 space-y-3 text-xs">
+                {supportMessages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={`flex flex-col ${m.sender === 'banker' ? 'items-end' : 'items-start'}`}
+                  >
+                    <span className="text-[10px] font-semibold text-slate-400 mb-0.5 px-1">
+                      {m.sender === 'banker' ? `${m.senderName} (You)` : m.senderName}
+                    </span>
+                    <div
+                      className={`max-w-[80%] rounded-2xl p-3 leading-relaxed ${
+                        m.sender === 'banker'
+                          ? 'bg-[#0B3968] text-white rounded-tr-xs'
+                          : 'bg-slate-100 text-slate-900 border border-slate-200/80 rounded-tl-xs'
+                      }`}
+                    >
+                      {m.text}
+                    </div>
+                    <span className="text-[10px] text-slate-400 mt-1 px-1 font-mono">{m.time}</span>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+
+              <form onSubmit={handleSendReply} className="p-4 border-t border-slate-100 flex items-center gap-2.5 bg-slate-50/40 rounded-b-xl">
+                <input
+                  type="text"
+                  value={replyText}
+                  onChange={(e) => setReplyText(e.target.value)}
+                  placeholder="Type a reply as Customer Service..."
+                  className="flex-1 bg-white border border-slate-300 rounded-xl px-4 py-2.5 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
+                />
+                <button
+                  type="submit"
+                  className="px-4 py-2.5 bg-[#1170C3] hover:bg-[#0D5CA0] text-white text-xs font-bold rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Send Reply</span>
+                </button>
+              </form>
+            </div>
+
+            {/* Customer Service WhatsApp Number Editor (5 cols) */}
+            <div className="lg:col-span-5 bg-white border border-slate-200/90 rounded-xl p-6 shadow-xs space-y-5">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                  <MessageCircle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Customer Service WhatsApp Numbers</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Update the WhatsApp numbers linked on the Customer Service page (include country code, e.g. +18004323117). Changes sync across all devices immediately.
+                  </p>
+                </div>
+              </div>
+
+              {phoneSavedMsg && (
+                <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span>{phoneSavedMsg}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleSaveSupportPhones} className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-slate-500 mb-1.5">
+                    24/7 Customer Service WhatsApp Number
+                  </label>
+                  <input
+                    type="text"
+                    value={csPhoneInput}
+                    onChange={(e) => setCsPhoneInput(e.target.value)}
+                    placeholder="e.g. +1-800-432-3117"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-mono uppercase text-slate-500 mb-1.5">
+                    Priority Fraud WhatsApp Number
+                  </label>
+                  <input
+                    type="text"
+                    value={fraudPhoneInput}
+                    onChange={(e) => setFraudPhoneInput(e.target.value)}
+                    placeholder="e.g. +1-800-955-9060"
+                    className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm font-mono font-bold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 bg-[#0E8345] hover:bg-[#0B6E39] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
+                >
+                  Save WhatsApp Numbers
+                </button>
+              </form>
+
+              <div className="pt-4 border-t border-slate-100 text-[11px] text-slate-500 space-y-1">
+                <p>
+                  Active Support WhatsApp: <strong className="font-mono text-slate-800">{adminSettings.customerServicePhone || '1-800-432-3117'}</strong>
+                </p>
+                <p>
+                  Active Fraud WhatsApp: <strong className="font-mono text-slate-800">{adminSettings.fraudHotlinePhone || '1-800-955-9060'}</strong>
+                </p>
+              </div>
             </div>
           </div>
         )}
