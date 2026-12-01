@@ -27,6 +27,19 @@ export interface BankAccount {
   };
 }
 
+export interface TransferDetails {
+  fromAccountName?: string;
+  toAccountName?: string;
+  beneficiaryName?: string;
+  receivingBank?: string;
+  routingNumber?: string;
+  accountNumber?: string;
+  transferSpeed?: string;
+  referenceNumber?: string;
+  memo?: string;
+  securityPin?: string;
+}
+
 export interface Transaction {
   id: string;
   accountId: string;
@@ -40,6 +53,7 @@ export interface Transaction {
   merchantLogoKey: 'starbucks' | 'amazon' | 'deposit' | 'shell' | 'netflix' | 'target' | 'apple' | 'uber' | 'grocery' | 'transfer' | 'spotify' | 'lava' | 'republic' | 'generic';
   memo?: string;
   referenceNumber: string;
+  transferDetails?: TransferDetails;
 }
 
 export interface SpendingCategoryItem {

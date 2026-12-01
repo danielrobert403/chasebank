@@ -200,6 +200,19 @@ app.post('/api/bank/transfer', (req: Request, res: Response) => {
     return acc;
   });
 
+  const refNumber = `TRF-${Math.floor(100000 + Math.random() * 900000)}`;
+  const transferDetails = {
+    fromAccountName: `${fromAcc.name} (···${fromAcc.lastFour})`,
+    toAccountName: `${toAcc.name} (···${toAcc.lastFour})`,
+    beneficiaryName: toAcc.name,
+    receivingBank: 'Chase Bank (Internal)',
+    routingNumber: toAcc.routingNumber,
+    accountNumber: toAcc.fullAccountNumber,
+    transferSpeed: 'Internal Transfer',
+    referenceNumber: refNumber,
+    memo: memo || 'Internal Account Transfer',
+  };
+
   // Record immediately in Transaction History as Pending
   const newTx: Transaction = {
     id: txId,
@@ -212,8 +225,9 @@ app.post('/api/bank/transfer', (req: Request, res: Response) => {
     amount: -numAmount,
     status: 'Pending',
     merchantLogoKey: 'transfer',
-    referenceNumber: `TRF-${Math.floor(100000 + Math.random() * 900000)}`,
+    referenceNumber: refNumber,
     memo: memo || '',
+    transferDetails,
   };
 
   transactions = [newTx, ...transactions];
@@ -234,6 +248,7 @@ app.post('/api/bank/transfer', (req: Request, res: Response) => {
     status: 'Pending Review',
     riskScore: numAmount > 10000 ? 'High' : numAmount > 1000 ? 'Medium' : 'Low',
     flagReason: 'Awaiting standard transfer settlement',
+    transferDetails,
   };
 
   pendingTransfers = [pendingItem, ...pendingTransfers];
@@ -265,6 +280,7 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
     transferSpeed,
     amount,
     memo,
+    securityPin,
   } = req.body;
 
   const numAmount = parseFloat(amount);
@@ -287,9 +303,13 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
   const cleanBank = (receivingBank as string)?.trim() || 'External Financial Institution';
   const cleanBeneficiary = (beneficiaryName as string)?.trim() || 'External Payee';
   const cleanAcct = (accountNumber as string)?.trim() || '••••';
+  const cleanRouting = (routingNumber as string)?.trim() || 'N/A';
+  const cleanPin = typeof securityPin === 'string' && securityPin.trim() ? securityPin.trim() : undefined;
   const lastFourAcct = cleanAcct.slice(-4);
   const nowTs = Date.now();
   const txId = `tx-${nowTs}`;
+  const wireRef = `WIRE-${Math.floor(100000000 + Math.random() * 900000000)}`;
+  const dateDisplay = getRealtimeDateString();
 
   // Hold / deduct funds from source account immediately
   accounts = accounts.map(acc => {
@@ -302,11 +322,23 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
     return acc;
   });
 
+  const transferDetails = {
+    fromAccountName: `${fromAcc.name} (···${fromAcc.lastFour})`,
+    beneficiaryName: cleanBeneficiary,
+    receivingBank: cleanBank,
+    routingNumber: cleanRouting,
+    accountNumber: cleanAcct,
+    transferSpeed: speedLabel,
+    referenceNumber: wireRef,
+    memo: memo || `${speedLabel} Transfer`,
+    securityPin: cleanPin,
+  };
+
   // Immediately record in Transaction History as Pending
   const newTx: Transaction = {
     id: txId,
     accountId: fromId,
-    date: getRealtimeDateString(),
+    date: dateDisplay,
     isoDate: new Date().toISOString(),
     description: `${cleanBeneficiary} (${cleanBank})`,
     subtext: `${speedLabel} Transfer · Acct ····${lastFourAcct}`,
@@ -314,8 +346,9 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
     amount: -numAmount,
     status: 'Pending',
     merchantLogoKey: 'transfer',
-    referenceNumber: `WIRE-${Math.floor(100000000 + Math.random() * 900000000)}`,
+    referenceNumber: wireRef,
     memo: memo || `${speedLabel} Transfer`,
+    transferDetails,
   };
 
   transactions = [newTx, ...transactions];
@@ -329,12 +362,13 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
     toRecipient: `${cleanBeneficiary} · ${cleanBank} (···${lastFourAcct})`,
     fundsHeld: true,
     amount: numAmount,
-    date: getRealtimeDateString(),
-    timestamp: getRealtimeTimeString(),
-    memo: `${speedLabel}: ${memo || 'Inter-Bank Transfer'} (ABA: ${routingNumber || 'N/A'})`,
+    date: dateDisplay,
+    timestamp: dateDisplay,
+    memo: memo || `${speedLabel} Transfer`,
     status: 'Pending Review',
     riskScore: numAmount > 10000 ? 'High' : numAmount > 1000 ? 'Medium' : 'Low',
     flagReason: `${speedLabel} outbound transfer awaiting settlement decision`,
+    transferDetails,
   };
 
   pendingTransfers = [pendingItem, ...pendingTransfers];

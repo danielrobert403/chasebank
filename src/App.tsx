@@ -42,7 +42,8 @@ import {
 import { BankAccount, Transaction, AlertNotification } from './types/bank';
 import { AdminSettings, AuditLogItem, PendingTransferItem, SupportMessage } from './types/admin';
 
-const STORAGE_KEY = 'chase_bank_state_v5';
+const STORAGE_KEY = 'chase_bank_state_v6';
+const LEGACY_STORAGE_KEYS = ['chase_bank_state_v5', 'chase_bank_state_v4', 'chase_bank_state_v3', 'chase_bank_state_v2', 'chase_bank_state_v1'];
 
 interface CachedBankState {
   revision: number;
@@ -58,21 +59,54 @@ interface CachedBankState {
 function loadCachedState(): CachedBankState | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<CachedBankState>;
-    if (Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
-      return {
-        revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
-        accounts: parsed.accounts,
-        transactions: parsed.transactions,
-        alerts: Array.isArray(parsed.alerts) ? parsed.alerts : INITIAL_ALERTS,
-        adminSettings: parsed.adminSettings
-          ? { ...INITIAL_ADMIN_SETTINGS, ...parsed.adminSettings }
-          : INITIAL_ADMIN_SETTINGS,
-        pendingTransfers: Array.isArray(parsed.pendingTransfers) ? parsed.pendingTransfers : INITIAL_PENDING_TRANSFERS,
-        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : INITIAL_AUDIT_LOGS,
-        supportMessages: Array.isArray(parsed.supportMessages) ? parsed.supportMessages : INITIAL_SUPPORT_MESSAGES,
-      };
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<CachedBankState>;
+      if (Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
+        return {
+          revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+          accounts: parsed.accounts,
+          transactions: parsed.transactions,
+          alerts: Array.isArray(parsed.alerts) ? parsed.alerts : INITIAL_ALERTS,
+          adminSettings: parsed.adminSettings
+            ? { ...INITIAL_ADMIN_SETTINGS, ...parsed.adminSettings }
+            : INITIAL_ADMIN_SETTINGS,
+          pendingTransfers: Array.isArray(parsed.pendingTransfers) ? parsed.pendingTransfers : INITIAL_PENDING_TRANSFERS,
+          auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : INITIAL_AUDIT_LOGS,
+          supportMessages: Array.isArray(parsed.supportMessages) ? parsed.supportMessages : INITIAL_SUPPORT_MESSAGES,
+        };
+      }
+    }
+
+    // Migrate any user-created transactions/messages from earlier cache keys without losing new seed entries
+    for (const oldKey of LEGACY_STORAGE_KEYS) {
+      const oldRaw = localStorage.getItem(oldKey);
+      if (!oldRaw) continue;
+      const oldParsed = JSON.parse(oldRaw) as Partial<CachedBankState>;
+      if (Array.isArray(oldParsed.transactions) && (oldParsed.revision ?? 0) > 0) {
+        const seedIds = new Set(INITIAL_TRANSACTIONS.map(t => t.id));
+        const seedRefs = new Set(INITIAL_TRANSACTIONS.map(t => t.referenceNumber));
+        const extraTx = oldParsed.transactions.filter(
+          t => !seedIds.has(t.id) && !seedRefs.has(t.referenceNumber)
+        );
+        const seedPendingIds = new Set(INITIAL_PENDING_TRANSFERS.map(p => p.txId));
+        const extraPending = Array.isArray(oldParsed.pendingTransfers)
+          ? oldParsed.pendingTransfers.filter(p => !seedPendingIds.has(p.txId) && !seedRefs.has(p.transferDetails?.referenceNumber || ''))
+          : [];
+        if (extraTx.length > 0 || extraPending.length > 0) {
+          return {
+            revision: oldParsed.revision ?? 1,
+            accounts: INITIAL_ACCOUNTS,
+            transactions: [...extraTx, ...INITIAL_TRANSACTIONS],
+            alerts: Array.isArray(oldParsed.alerts) ? oldParsed.alerts : INITIAL_ALERTS,
+            adminSettings: oldParsed.adminSettings
+              ? { ...INITIAL_ADMIN_SETTINGS, ...oldParsed.adminSettings }
+              : INITIAL_ADMIN_SETTINGS,
+            pendingTransfers: [...extraPending, ...INITIAL_PENDING_TRANSFERS],
+            auditLogs: Array.isArray(oldParsed.auditLogs) ? oldParsed.auditLogs : INITIAL_AUDIT_LOGS,
+            supportMessages: Array.isArray(oldParsed.supportMessages) ? oldParsed.supportMessages : INITIAL_SUPPORT_MESSAGES,
+          };
+        }
+      }
     }
   } catch {
     // ignore storage errors

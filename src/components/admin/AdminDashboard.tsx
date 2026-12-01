@@ -24,8 +24,10 @@ import {
   MessageSquare,
   MessageCircle,
   Send,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { BankAccount, Transaction } from '../../types/bank';
+import { BankAccount, Transaction, TransferDetails } from '../../types/bank';
 import { AdminSettings, AuditLogItem, PendingTransferItem, SupportMessage } from '../../types/admin';
 
 interface AdminDashboardProps {
@@ -69,6 +71,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [adjustMemo, setAdjustMemo] = useState('Administrative Treasury Adjustment');
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
 
   // Support Chat & Customer Service Phone State
   const [replyText, setReplyText] = useState('');
@@ -349,82 +352,127 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
               {pendingTransfers.length > 0 ? (
                 <div className="divide-y divide-slate-100 text-xs">
-                  {pendingTransfers.map((item) => (
-                    <div key={item.id} className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 hover:bg-slate-50/70 transition-colors">
-                      <div className="space-y-1.5 flex-1">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-bold text-slate-900 text-sm">{item.toRecipient}</span>
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-mono ${
-                            item.status === 'Approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                            item.status === 'Rejected' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
-                            item.status === 'Fraud Hold' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                            'bg-blue-50 text-blue-700 border border-blue-200'
-                          }`}>
-                            {item.status}
-                          </span>
-                          <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                            item.riskScore === 'High' ? 'text-rose-700 bg-rose-50' :
-                            item.riskScore === 'Medium' ? 'text-amber-700 bg-amber-50' :
-                            'text-slate-600 bg-slate-100'
-                          }`}>
-                            Risk: {item.riskScore}
-                          </span>
+                  {pendingTransfers.map((item) => {
+                    const matchedTx = transactions.find(tx => tx.id === item.txId);
+                    const details: TransferDetails = item.transferDetails || matchedTx?.transferDetails || {};
+                    const acctDisplay = details.accountNumber || item.toRecipient.match(/\(([^)]+)\)$/)?.[1] || 'N/A';
+                    const railDisplay = details.transferSpeed || (item.toAccountId ? 'Internal Transfer' : 'FedWire');
+                    const refDisplay = details.referenceNumber || matchedTx?.referenceNumber || item.id;
+
+                    return (
+                    <div key={item.id} className="p-5 space-y-4 hover:bg-slate-50/70 transition-colors">
+                      <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                        <div className="space-y-1.5 flex-1">
+                          <div className="flex flex-wrap items-center gap-2.5">
+                            <span className="font-bold text-slate-900 text-sm">{item.toRecipient}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-mono ${
+                              item.status === 'Approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                              item.status === 'Rejected' ? 'bg-rose-50 text-rose-700 border border-rose-200' :
+                              item.status === 'Fraud Hold' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                              'bg-blue-50 text-blue-700 border border-blue-200'
+                            }`}>
+                              {item.status}
+                            </span>
+                            <span className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                              item.riskScore === 'High' ? 'text-rose-700 bg-rose-50' :
+                              item.riskScore === 'Medium' ? 'text-amber-700 bg-amber-50' :
+                              'text-slate-600 bg-slate-100'
+                            }`}>
+                              Risk: {item.riskScore}
+                            </span>
+                            {item.flagReason && (
+                              <span className="text-[11px] text-amber-700 font-medium">· {item.flagReason}</span>
+                            )}
+                          </div>
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-3 text-slate-500 text-[11px]">
-                          <span>From: <strong className="text-slate-800">{item.fromAccountName}</strong></span>
-                          <span>·</span>
-                          <span>Memo: <span className="text-slate-700">{item.memo}</span></span>
-                          <span>·</span>
-                          <span>Time: <span className="font-mono text-slate-700 font-semibold">{item.timestamp}</span></span>
-                          {item.flagReason && (
-                            <>
-                              <span>·</span>
-                              <span className="text-amber-700 font-medium">Trigger: {item.flagReason}</span>
-                            </>
+                        {/* Right Amount & Decision Buttons */}
+                        <div className="flex items-center gap-4 shrink-0">
+                          <div className="text-right">
+                            <span className="text-base sm:text-lg font-bold text-slate-900 tabular-nums font-mono block">
+                              ${item.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            </span>
+                            <span className="text-[10px] text-slate-400">{railDisplay}</span>
+                          </div>
+
+                          {item.status === 'Pending Review' || item.status === 'Fraud Hold' ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => onApproveTransfer(item.id)}
+                                className="px-3.5 py-1.5 bg-[#0E8345] hover:bg-[#0B6E39] text-white font-bold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <span>Approve</span>
+                              </button>
+                              <button
+                                onClick={() => onHoldTransfer(item.id)}
+                                className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+                              >
+                                Hold
+                              </button>
+                              <button
+                                onClick={() => onRejectTransfer(item.id, 'Declined by Administrator')}
+                                className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
+                              >
+                                Decline
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-xs font-semibold text-slate-600 font-mono px-3 py-1 bg-slate-100 rounded-lg">
+                              Resolved
+                            </span>
                           )}
                         </div>
                       </div>
 
-                      {/* Right Amount & Decision Buttons */}
-                      <div className="flex items-center gap-4 shrink-0">
-                        <div className="text-right">
-                          <span className="text-base sm:text-lg font-bold text-slate-900 tabular-nums font-mono block">
-                            ${item.amount.toLocaleString('en-US', { minimumFractionDigits: 2 })}
-                          </span>
-                          <span className="text-[10px] text-slate-400">Outbound Transfer</span>
+                      {/* Complete Transfer Inspection Grid */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-[11px]">
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Source Account</span>
+                          <span className="font-semibold text-slate-900">{details.fromAccountName || item.fromAccountName}</span>
                         </div>
-
-                        {item.status === 'Pending Review' || item.status === 'Fraud Hold' ? (
-                          <div className="flex items-center gap-2">
-                            <button
-                              onClick={() => onApproveTransfer(item.id)}
-                              className="px-3.5 py-1.5 bg-[#0E8345] hover:bg-[#0B6E39] text-white font-bold text-xs rounded-lg transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                              <span>Approve</span>
-                            </button>
-                            <button
-                              onClick={() => onHoldTransfer(item.id)}
-                              className="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
-                            >
-                              Hold
-                            </button>
-                            <button
-                              onClick={() => onRejectTransfer(item.id, 'Declined by Administrator')}
-                              className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs rounded-lg transition-colors cursor-pointer"
-                            >
-                              Decline
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="text-xs font-semibold text-slate-600 font-mono px-3 py-1 bg-slate-100 rounded-lg">
-                            Resolved
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Beneficiary Name</span>
+                          <span className="font-semibold text-slate-900">{details.beneficiaryName || item.toRecipient.split(' · ')[0]}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Receiving Bank</span>
+                          <span className="font-semibold text-slate-900">{details.receivingBank || (item.toAccountId ? 'Chase Bank (Internal)' : 'External Bank')}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Transfer Rail</span>
+                          <span className="font-semibold text-[#1170C3]">{railDisplay}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Account Number</span>
+                          <span className="font-mono font-bold text-slate-900">{acctDisplay}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">ABA Routing #</span>
+                          <span className="font-mono font-semibold text-slate-900">{details.routingNumber || 'N/A'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Reference #</span>
+                          <span className="font-mono font-semibold text-slate-800">{refDisplay}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Submitted Date / Time</span>
+                          <span className="font-mono text-slate-800">{item.date || item.timestamp}</span>
+                        </div>
+                        <div className="col-span-2 sm:col-span-3">
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Memo / Purpose</span>
+                          <span className="text-slate-800 font-medium">{details.memo || matchedTx?.memo || item.memo || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-slate-400 block text-[10px] uppercase font-mono">Security PIN / Tx Status</span>
+                          <span className="font-mono font-semibold text-slate-800">
+                            {details.securityPin ? `PIN: ${details.securityPin} · ` : ''}{matchedTx?.status || item.status}
                           </span>
-                        )}
+                        </div>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="p-12 text-center text-slate-500 text-xs">
@@ -769,22 +817,98 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             <div className="divide-y divide-slate-100 text-xs">
               {transactions
                 .filter(t => !searchQuery || t.description.toLowerCase().includes(searchQuery.toLowerCase()))
-                .map((t) => (
-                  <div key={t.id} className="p-4 flex items-center justify-between hover:bg-slate-50/70 transition-colors">
-                    <div>
-                      <span className="font-bold text-slate-900 block">{t.description}</span>
-                      <span className="text-[11px] text-slate-500">
-                        {t.date} · {t.subtext} · Ref: <span className="font-mono">{t.referenceNumber}</span>
-                      </span>
+                .map((t) => {
+                  const matchedPending = pendingTransfers.find(p => p.txId === t.id);
+                  const details: TransferDetails = t.transferDetails || matchedPending?.transferDetails || {};
+                  const srcAcc = accounts.find(a => a.id === t.accountId);
+                  const isExpanded = expandedTxId === t.id;
+
+                  return (
+                  <div key={t.id} className="hover:bg-slate-50/70 transition-colors">
+                    <div
+                      onClick={() => setExpandedTxId(isExpanded ? null : t.id)}
+                      className="p-4 flex items-center justify-between gap-4 cursor-pointer"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <span className="font-bold text-slate-900 block">{t.description}</span>
+                        <span className="text-[11px] text-slate-500">
+                          {t.date} · {t.subtext} · Ref: <span className="font-mono">{t.referenceNumber}</span>
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right font-mono">
+                          <span className={`text-sm font-bold ${t.amount > 0 ? 'text-[#0E8345]' : 'text-slate-900'}`}>
+                            {t.amount > 0 ? '+' : '-'}${Math.abs(t.amount).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                          </span>
+                          <span
+                            className={`block text-[10px] font-sans font-semibold ${
+                              t.status === 'Pending'
+                                ? 'text-amber-600'
+                                : t.status === 'Declined'
+                                  ? 'text-rose-600'
+                                  : 'text-emerald-700'
+                            }`}
+                          >
+                            {t.status}
+                          </span>
+                        </div>
+                        <span className="text-slate-400">
+                          {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right font-mono">
-                      <span className={`text-sm font-bold ${t.amount > 0 ? 'text-[#0E8345]' : 'text-slate-900'}`}>
-                        {t.amount > 0 ? '+' : ''}${Math.abs(t.amount).toFixed(2)}
-                      </span>
-                      <span className="block text-[10px] text-slate-400 font-sans font-medium">{t.status}</span>
-                    </div>
+
+                    {isExpanded && (
+                      <div className="px-4 pb-4">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 text-[11px]">
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Account</span>
+                            <span className="font-semibold text-slate-900">
+                              {details.fromAccountName || (srcAcc ? `${srcAcc.name} (···${srcAcc.lastFour})` : t.accountId)}
+                            </span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Beneficiary / Counterparty</span>
+                            <span className="font-semibold text-slate-900">{details.beneficiaryName || t.description}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Receiving Bank</span>
+                            <span className="font-semibold text-slate-900">{details.receivingBank || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Rail / Category</span>
+                            <span className="font-semibold text-[#1170C3]">{details.transferSpeed || t.category}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Account Number</span>
+                            <span className="font-mono font-bold text-slate-900">{details.accountNumber || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">ABA Routing #</span>
+                            <span className="font-mono font-semibold text-slate-900">{details.routingNumber || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Reference #</span>
+                            <span className="font-mono font-semibold text-slate-800">{details.referenceNumber || t.referenceNumber}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Timestamp &amp; Status</span>
+                            <span className="font-mono text-slate-800">{t.date} ({t.status})</span>
+                          </div>
+                          <div className="col-span-2 sm:col-span-3">
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Memo / Note</span>
+                            <span className="text-slate-800 font-medium">{details.memo || t.memo || '—'}</span>
+                          </div>
+                          <div>
+                            <span className="text-slate-400 block text-[10px] uppercase font-mono">Security PIN</span>
+                            <span className="font-mono font-semibold text-slate-800">{details.securityPin || '—'}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
             </div>
           </div>
         )}

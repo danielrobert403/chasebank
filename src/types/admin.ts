@@ -1,3 +1,5 @@
+import { TransferDetails } from './bank';
+
 export interface AdminSettings {
   transfersFrozen: boolean;
   dailyTransferLimit: number;
@@ -42,4 +44,5 @@ export interface PendingTransferItem {
   flagReason?: string;
   toAccountId?: string;
   fundsHeld?: boolean;
+  transferDetails?: TransferDetails;
 }
