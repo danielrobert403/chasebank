@@ -9,6 +9,7 @@ import {
 import { BankAccount, Transaction } from '../../types/bank';
 import { AdminSettings, PendingTransferItem } from '../../types/admin';
 import { TransferToBankFlow, InterBankTransferPayload } from '../TransferToBankFlow';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 export type { InterBankTransferPayload };
 
@@ -74,6 +75,8 @@ export const TransferModal: React.FC<TransferModalProps> = ({
 
   const currentFromAcc = accounts.find((a) => a.id === fromAccountId) || accounts[0];
   const internalToAcc = accounts.find((a) => a.id === internalToAccountId);
+  const frozenAccounts = accounts.filter((a) => a.isAdminFrozen);
+  const isInternalAccountFrozen = !!currentFromAcc?.isAdminFrozen || !!internalToAcc?.isAdminFrozen;
 
   const availableBalance =
     currentFromAcc?.type === 'credit'
@@ -83,6 +86,15 @@ export const TransferModal: React.FC<TransferModalProps> = ({
   const handleInternalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+
+    if (currentFromAcc?.isAdminFrozen) {
+      setError(`${currentFromAcc.name} (···${currentFromAcc.lastFour}) is currently frozen. Only transaction history is available.`);
+      return;
+    }
+    if (internalToAcc?.isAdminFrozen) {
+      setError(`${internalToAcc.name} (···${internalToAcc.lastFour}) is currently frozen. Only transaction history is available.`);
+      return;
+    }
 
     const amount = parseFloat(internalAmountStr);
     if (isNaN(amount) || amount <= 0) {
@@ -230,6 +242,9 @@ export const TransferModal: React.FC<TransferModalProps> = ({
         ) : (
           <form onSubmit={handleInternalSubmit} className="p-5 sm:p-6 space-y-4">
             <div className="bg-white rounded-[24px] p-5 shadow-xs border border-slate-200/60 space-y-4">
+              {frozenAccounts.length > 0 && (
+                <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
+              )}
               {error && (
                 <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
@@ -248,7 +263,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.name} (··{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                      {acc.name} (··{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}{acc.isAdminFrozen ? ' [FROZEN]' : ''}
                     </option>
                   ))}
                 </select>
@@ -265,7 +280,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.name} (··{acc.lastFour}) {acc.type === 'credit' ? `(Balance: $${acc.balance.toFixed(2)})` : ''}
+                      {acc.name} (··{acc.lastFour}) {acc.type === 'credit' ? `(Balance: $${acc.balance.toFixed(2)})` : ''}{acc.isAdminFrozen ? ' [FROZEN]' : ''}
                     </option>
                   ))}
                 </select>
@@ -315,10 +330,15 @@ export const TransferModal: React.FC<TransferModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="flex-1 rounded-full bg-[#0F172A] hover:bg-[#0B3968] py-3.5 text-sm font-semibold text-white shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                disabled={isInternalAccountFrozen}
+                className={`flex-1 rounded-full py-3.5 text-sm font-semibold text-white shadow-xs flex items-center justify-center gap-1.5 ${
+                  isInternalAccountFrozen
+                    ? 'bg-rose-300 cursor-not-allowed'
+                    : 'bg-[#0F172A] hover:bg-[#0B3968] cursor-pointer'
+                }`}
               >
-                <span>Transfer</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>{isInternalAccountFrozen ? 'Account Frozen' : 'Transfer'}</span>
+                {!isInternalAccountFrozen && <ArrowRight className="w-4 h-4" />}
               </button>
             </div>
           </form>

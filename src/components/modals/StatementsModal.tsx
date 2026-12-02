@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, FileText, Download, Printer, Shield, Calendar, CheckCircle2 } from 'lucide-react';
 import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface StatementsModalProps {
   isOpen: boolean;
@@ -20,8 +21,11 @@ export const StatementsModal: React.FC<StatementsModalProps> = ({
   if (!isOpen) return null;
 
   const currentAcc = accounts.find(a => a.id === selectedAccId) || accounts[0];
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
+  const isCurrentFrozen = !!currentAcc?.isAdminFrozen;
 
   const handleDownload = () => {
+    if (isCurrentFrozen) return;
     setDownloadSuccess(true);
     setTimeout(() => setDownloadSuccess(false), 3000);
   };
@@ -55,7 +59,7 @@ export const StatementsModal: React.FC<StatementsModalProps> = ({
             >
               {accounts.map(acc => (
                 <option key={acc.id} value={acc.id}>
-                  {acc.name} (···{acc.lastFour})
+                  {acc.name} (···{acc.lastFour}){acc.isAdminFrozen ? ' [FROZEN]' : ''}
                 </option>
               ))}
             </select>
@@ -75,20 +79,36 @@ export const StatementsModal: React.FC<StatementsModalProps> = ({
           <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
             <button
               onClick={handleDownload}
-              className="px-3.5 py-2 bg-[#0A4D8C] hover:bg-[#083E72] text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
+              disabled={isCurrentFrozen}
+              className={`px-3.5 py-2 text-white text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors shadow-xs ${
+                isCurrentFrozen
+                  ? 'bg-rose-300 cursor-not-allowed'
+                  : 'bg-[#0A4D8C] hover:bg-[#083E72] cursor-pointer'
+              }`}
             >
               <Download className="w-4 h-4" />
-              <span>Download PDF</span>
+              <span>{isCurrentFrozen ? 'Account Frozen' : 'Download PDF'}</span>
             </button>
             <button
               onClick={() => window.print()}
-              className="px-3 py-2 border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors"
+              disabled={isCurrentFrozen}
+              className={`px-3 py-2 border text-xs font-semibold rounded-xl flex items-center gap-1.5 transition-colors ${
+                isCurrentFrozen
+                  ? 'border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
+                  : 'border-slate-300 hover:bg-slate-100 text-slate-700 cursor-pointer'
+              }`}
             >
               <Printer className="w-4 h-4" />
               <span>Print</span>
             </button>
           </div>
         </div>
+
+        {frozenAccounts.length > 0 && (
+          <div className="px-6 pt-4">
+            <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
+          </div>
+        )}
 
         {downloadSuccess && (
           <div className="mx-6 mt-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2">

@@ -181,6 +181,13 @@ app.post('/api/bank/transfer', (req: Request, res: Response) => {
     return res.status(404).json({ error: 'Account not found' });
   }
 
+  if (fromAcc.isAdminFrozen || toAcc.isAdminFrozen) {
+    const frozenName = fromAcc.isAdminFrozen ? fromAcc.name : toAcc.name;
+    return res.status(403).json({
+      error: `${frozenName} is frozen. Only transaction history is available.`,
+    });
+  }
+
   const available = fromAcc.type === 'credit' ? (fromAcc.availableCredit || 0) : fromAcc.balance;
   if (numAmount > available) {
     return res.status(400).json({ error: `Transfer amount ($${numAmount.toFixed(2)}) exceeds available balance ($${available.toFixed(2)})` });
@@ -294,6 +301,12 @@ app.post('/api/bank/inter-bank-transfer', (req: Request, res: Response) => {
     return res.status(404).json({ error: 'Source account not found' });
   }
 
+  if (fromAcc.isAdminFrozen) {
+    return res.status(403).json({
+      error: `${fromAcc.name} is frozen. Only transaction history is available.`,
+    });
+  }
+
   const available = fromAcc.type === 'credit' ? (fromAcc.availableCredit || 0) : fromAcc.balance;
   if (numAmount > available) {
     return res.status(400).json({ error: `Transfer amount ($${numAmount.toFixed(2)}) exceeds available balance ($${available.toFixed(2)})` });
@@ -398,6 +411,16 @@ app.post('/api/bank/deposit', (req: Request, res: Response) => {
     return res.status(400).json({ error: 'Invalid deposit amount' });
   }
 
+  const targetAccountCheck = accounts.find(a => a.id === accountId);
+  if (!targetAccountCheck) {
+    return res.status(404).json({ error: 'Account not found' });
+  }
+  if (targetAccountCheck.isAdminFrozen) {
+    return res.status(403).json({
+      error: `${targetAccountCheck.name} is frozen. Only transaction history is available.`,
+    });
+  }
+
   accounts = accounts.map(acc => {
     if (acc.id === accountId) {
       return {
@@ -449,6 +472,16 @@ app.post('/api/bank/bill-pay', (req: Request, res: Response) => {
   const { accountId, payeeName, amount, memo } = req.body;
   const numAmount = parseFloat(amount);
 
+  const sourceAcc = accounts.find(a => a.id === accountId);
+  if (!sourceAcc) {
+    return res.status(404).json({ error: 'Account not found' });
+  }
+  if (sourceAcc.isAdminFrozen) {
+    return res.status(403).json({
+      error: `${sourceAcc.name} is frozen. Only transaction history is available.`,
+    });
+  }
+
   accounts = accounts.map(acc => {
     if (acc.id === accountId) {
       return {
@@ -483,6 +516,12 @@ app.post('/api/bank/bill-pay', (req: Request, res: Response) => {
 // 6. Toggle Card/Account Freeze
 app.post('/api/bank/toggle-freeze', (req: Request, res: Response) => {
   const { accountId } = req.body;
+  const targetAcc = accounts.find(acc => acc.id === accountId);
+  if (targetAcc?.isAdminFrozen) {
+    return res.status(403).json({
+      error: 'Account is frozen by Administration and cannot be unlocked by the customer.',
+    });
+  }
   accounts = accounts.map(acc => {
     if (acc.id === accountId) {
       const isLocked = !acc.isLocked;
@@ -791,6 +830,67 @@ app.post('/api/bank/admin-settings', (req: Request, res: Response) => {
 
   commitAndBroadcast();
   res.json({ success: true, adminSettings, state: getFullState() });
+});
+
+// 11.5 Admin: Freeze or Unfreeze a Particular Account
+app.post('/api/bank/admin-freeze-account', (req: Request, res: Response) => {
+  const { accountId, frozen, reason } = req.body;
+  const targetAcc = accounts.find(a => a.id === accountId);
+
+  if (!targetAcc) {
+    return res.status(404).json({ error: 'Account not found' });
+  }
+
+  const nextFrozen = typeof frozen === 'boolean' ? frozen : !targetAcc.isAdminFrozen;
+  const cleanReason =
+    typeof reason === 'string' && reason.trim()
+      ? reason.trim()
+      : 'Administrative security freeze placed on this account.';
+  const nowDate = getRealtimeDateString();
+
+  accounts = accounts.map(acc => {
+    if (acc.id === accountId) {
+      return {
+        ...acc,
+        isAdminFrozen: nextFrozen,
+        frozenReason: nextFrozen ? cleanReason : undefined,
+        frozenAt: nextFrozen ? nowDate : undefined,
+      };
+    }
+    return acc;
+  });
+
+  auditLogs = [
+    {
+      id: `log-${Date.now()}`,
+      timestamp: getRealtimeTimeString(),
+      operator: 'OP-8492 (Super Admin)',
+      action: nextFrozen ? 'ACCOUNT_FROZEN' : 'ACCOUNT_UNFROZEN',
+      details: nextFrozen
+        ? `Froze account ${targetAcc.name} (···${targetAcc.lastFour}). Reason: ${cleanReason}`
+        : `Unfroze account ${targetAcc.name} (···${targetAcc.lastFour}) and restored full access.`,
+      severity: nextFrozen ? 'alert' : 'info',
+    },
+    ...auditLogs,
+  ];
+
+  alerts = [
+    {
+      id: `alt-${Date.now()}`,
+      title: nextFrozen ? `Account Frozen: ${targetAcc.name} (···${targetAcc.lastFour})` : `Account Restored: ${targetAcc.name} (···${targetAcc.lastFour})`,
+      date: 'Today',
+      timestamp: getRealtimeTimeString(),
+      read: false,
+      type: 'security',
+      description: nextFrozen
+        ? `${targetAcc.name} (···${targetAcc.lastFour}) has been frozen. Only transaction history is available. ${cleanReason}`
+        : `${targetAcc.name} (···${targetAcc.lastFour}) is now active with full banking access restored.`,
+    },
+    ...alerts,
+  ];
+
+  commitAndBroadcast();
+  res.json({ success: true, state: getFullState() });
 });
 
 // 12. Live Customer Service Messaging (Customer <-> Admin)

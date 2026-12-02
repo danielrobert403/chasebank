@@ -1,8 +1,9 @@
 import React from 'react';
-import { ArrowLeftRight, Send, Clock, ShieldCheck } from 'lucide-react';
+import { ArrowLeftRight, Send, Clock, ShieldCheck, Lock } from 'lucide-react';
 import { BankAccount, Transaction } from '../../types/bank';
 import { AdminSettings, PendingTransferItem } from '../../types/admin';
 import { TransferToBankFlow, InterBankTransferPayload } from '../TransferToBankFlow';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface PayTransferViewProps {
   accounts: BankAccount[];
@@ -25,8 +26,12 @@ export const PayTransferView: React.FC<PayTransferViewProps> = ({
   onOpenBillPayModal,
   onBackToAccounts,
 }) => {
+  const frozenAccounts = accounts.filter((a) => a.isAdminFrozen);
+
   return (
     <div className="space-y-6">
+      <FrozenAccountBanner frozenAccounts={frozenAccounts} />
+
       {/* Top Banner */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -79,18 +84,33 @@ export const PayTransferView: React.FC<PayTransferViewProps> = ({
             <h3 className="font-bold text-sm text-slate-900 mb-3">Available Funding Balances</h3>
             <div className="space-y-3">
               {accounts.map((acc) => (
-                <div key={acc.id} className="p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                <div
+                  key={acc.id}
+                  className={`p-3.5 rounded-xl border ${
+                    acc.isAdminFrozen
+                      ? 'bg-rose-50/70 border-rose-300'
+                      : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
                   <div className="flex justify-between items-center">
                     <div>
-                      <p className="font-bold text-xs text-slate-900">{acc.name}</p>
+                      <div className="flex items-center gap-1.5">
+                        <p className="font-bold text-xs text-slate-900">{acc.name}</p>
+                        {acc.isAdminFrozen && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold uppercase">
+                            <Lock className="w-2.5 h-2.5" />
+                            Frozen
+                          </span>
+                        )}
+                      </div>
                       <p className="text-[11px] font-mono text-slate-500">···· {acc.lastFour}</p>
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-sm font-mono text-slate-900">
                         ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
                       </p>
-                      <p className="text-[10px] text-slate-500">
-                        {acc.type === 'credit' ? 'Current Balance' : 'Available'}
+                      <p className={`text-[10px] ${acc.isAdminFrozen ? 'text-rose-600 font-semibold' : 'text-slate-500'}`}>
+                        {acc.isAdminFrozen ? 'Frozen' : acc.type === 'credit' ? 'Current Balance' : 'Available'}
                       </p>
                     </div>
                   </div>

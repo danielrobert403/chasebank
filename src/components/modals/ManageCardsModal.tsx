@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, CreditCard, Lock, Unlock, Shield, Eye, EyeOff, Plane, CheckCircle2, AlertTriangle, Smartphone } from 'lucide-react';
 import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface ManageCardsModalProps {
   isOpen: boolean;
@@ -24,7 +25,9 @@ export const ManageCardsModal: React.FC<ManageCardsModalProps> = ({
   if (!isOpen) return null;
 
   const currentAcc = accounts.find(a => a.id === selectedCardId) || creditAccount;
-  const isFrozen = currentAcc.isLocked || currentAcc.cardDetails?.isFrozen;
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
+  const isAdminFrozen = !!currentAcc.isAdminFrozen;
+  const isFrozen = isAdminFrozen || currentAcc.isLocked || currentAcc.cardDetails?.isFrozen;
 
   const triggerToast = (msg: string) => {
     setToastMessage(msg);
@@ -52,6 +55,9 @@ export const ManageCardsModal: React.FC<ManageCardsModalProps> = ({
 
         {/* Content */}
         <div className="p-6 space-y-6">
+          {frozenAccounts.length > 0 && (
+            <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
+          )}
           {toastMessage && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-xl flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -78,9 +84,9 @@ export const ManageCardsModal: React.FC<ManageCardsModalProps> = ({
                   <p className="font-bold text-xs text-slate-900">{acc.name}</p>
                   <p className="text-[11px] font-mono text-slate-500">···· {acc.lastFour}</p>
                   <span className={`inline-block mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded-sm ${
-                    acc.isLocked ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
+                    acc.isAdminFrozen || acc.isLocked ? 'bg-red-100 text-red-700' : 'bg-emerald-100 text-emerald-700'
                   }`}>
-                    {acc.isLocked ? 'Frozen' : 'Active'}
+                    {acc.isAdminFrozen ? 'Account Frozen' : acc.isLocked ? 'Frozen' : 'Active'}
                   </span>
                 </button>
               ))}
@@ -153,19 +159,25 @@ export const ManageCardsModal: React.FC<ManageCardsModalProps> = ({
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => {
-                  onToggleCardFreeze(currentAcc.id);
-                  triggerToast(isFrozen ? 'Card has been unlocked.' : 'Card has been frozen.');
-                }}
-                className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                  isFrozen
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    : 'bg-red-600 hover:bg-red-700 text-white'
-                }`}
-              >
-                {isFrozen ? 'Unlock' : 'Freeze Card'}
-              </button>
+              {isAdminFrozen ? (
+                <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-100 text-rose-700 border border-rose-200">
+                  Frozen by Admin
+                </span>
+              ) : (
+                <button
+                  onClick={() => {
+                    onToggleCardFreeze(currentAcc.id);
+                    triggerToast(isFrozen ? 'Card has been unlocked.' : 'Card has been frozen.');
+                  }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    isFrozen
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'bg-red-600 hover:bg-red-700 text-white'
+                  }`}
+                >
+                  {isFrozen ? 'Unlock' : 'Freeze Card'}
+                </button>
+              )}
             </div>
 
             {/* Reveal Numbers */}
@@ -183,7 +195,12 @@ export const ManageCardsModal: React.FC<ManageCardsModalProps> = ({
               </div>
               <button
                 onClick={() => setShowFullCard(!showFullCard)}
-                className="px-3 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                disabled={isAdminFrozen}
+                className={`px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+                  isAdminFrozen
+                    ? 'border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
+                    : 'border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer'
+                }`}
               >
                 {showFullCard ? 'Hide' : 'Reveal'}
               </button>
@@ -203,14 +220,17 @@ export const ManageCardsModal: React.FC<ManageCardsModalProps> = ({
                 </div>
               </div>
               <button
+                disabled={isAdminFrozen}
                 onClick={() => {
                   setTravelNoticeSet(!travelNoticeSet);
                   triggerToast(travelNoticeSet ? 'Travel notice removed.' : 'Travel notice set for upcoming trip.');
                 }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                  travelNoticeSet
-                    ? 'bg-sky-50 text-sky-700 border border-sky-200'
-                    : 'border border-slate-300 text-slate-700 hover:bg-slate-50'
+                  isAdminFrozen
+                    ? 'border border-slate-200 text-slate-400 bg-slate-100 cursor-not-allowed'
+                    : travelNoticeSet
+                      ? 'bg-sky-50 text-sky-700 border border-sky-200 cursor-pointer'
+                      : 'border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer'
                 }`}
               >
                 {travelNoticeSet ? 'Manage Notice' : 'Add Notice'}

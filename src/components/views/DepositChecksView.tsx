@@ -1,6 +1,7 @@
 import React from 'react';
 import { Camera, CheckCircle2, ShieldAlert, ArrowRight, FileCheck, Clock } from 'lucide-react';
 import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface DepositChecksViewProps {
   accounts: BankAccount[];
@@ -17,8 +18,12 @@ export const DepositChecksView: React.FC<DepositChecksViewProps> = ({
     { id: 'dep-3', date: 'Sep 18, 2026', payer: 'Freelance Design Client', checkNumber: '2904', amount: 1200.00, status: 'Funds Cleared' },
   ];
 
+  const frozenAccounts = accounts.filter((a) => a.isAdminFrozen);
+
   return (
     <div className="space-y-6">
+      <FrozenAccountBanner frozenAccounts={frozenAccounts} />
+
       {/* Header Banner */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

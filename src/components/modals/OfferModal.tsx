@@ -1,15 +1,19 @@
 import React, { useState } from 'react';
 import { X, CheckCircle2, Plane, Sparkles, Percent, ShieldCheck } from 'lucide-react';
+import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface OfferModalProps {
   isOpen: boolean;
   onClose: () => void;
+  frozenAccounts?: BankAccount[];
 }
 
-export const OfferModal: React.FC<OfferModalProps> = ({ isOpen, onClose }) => {
+export const OfferModal: React.FC<OfferModalProps> = ({ isOpen, onClose, frozenAccounts = [] }) => {
   const [activated, setActivated] = useState(false);
 
   if (!isOpen) return null;
+  const hasFrozenAccount = frozenAccounts.length > 0;
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
@@ -32,6 +36,9 @@ export const OfferModal: React.FC<OfferModalProps> = ({ isOpen, onClose }) => {
 
         {/* Content */}
         <div className="p-6 space-y-5">
+          {hasFrozenAccount && (
+            <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
+          )}
           <div className="flex items-center gap-4">
             <div className="w-16 h-10 rounded-lg bg-gradient-to-br from-[#0C356A] to-[#104382] p-2 flex flex-col justify-between shrink-0 shadow-sm border border-blue-900/40 text-white">
               <span className="text-[7px] font-black uppercase text-blue-200">DREAM</span>
@@ -71,10 +78,15 @@ export const OfferModal: React.FC<OfferModalProps> = ({ isOpen, onClose }) => {
             </div>
           ) : (
             <button
+              disabled={hasFrozenAccount}
               onClick={() => setActivated(true)}
-              className="w-full bg-[#0A4D8C] hover:bg-[#083E72] text-white font-bold py-3 px-4 rounded-xl text-sm transition-colors shadow-xs cursor-pointer"
+              className={`w-full text-white font-bold py-3 px-4 rounded-xl text-sm transition-colors shadow-xs ${
+                hasFrozenAccount
+                  ? 'bg-rose-300 cursor-not-allowed'
+                  : 'bg-[#0A4D8C] hover:bg-[#083E72] cursor-pointer'
+              }`}
             >
-              Activate 5% Bonus Now
+              {hasFrozenAccount ? 'Unavailable — Account Frozen' : 'Activate 5% Bonus Now'}
             </button>
           )}
 

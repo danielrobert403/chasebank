@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
 import { ShieldCheck, Smartphone, Key, Lock, CheckCircle2, Laptop, AlertCircle } from 'lucide-react';
+import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
-export const SecurityView: React.FC = () => {
+interface SecurityViewProps {
+  accounts?: BankAccount[];
+}
+
+export const SecurityView: React.FC<SecurityViewProps> = ({ accounts = [] }) => {
   const [twoFactorEnabled, setTwoFactorEnabled] = useState(true);
   const [biometricsEnabled, setBiometricsEnabled] = useState(true);
   const [instantAlerts, setInstantAlerts] = useState(true);
   const [statusMessage, setStatusMessage] = useState('');
+
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
+  const hasFrozenAccount = frozenAccounts.length > 0;
 
   const triggerStatus = (msg: string) => {
     setStatusMessage(msg);
@@ -19,6 +28,8 @@ export const SecurityView: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <FrozenAccountBanner frozenAccounts={frozenAccounts} />
+
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
@@ -56,12 +67,16 @@ export const SecurityView: React.FC = () => {
               </div>
             </div>
             <button
+              disabled={hasFrozenAccount}
               onClick={() => {
+                if (hasFrozenAccount) return;
                 setTwoFactorEnabled(!twoFactorEnabled);
                 triggerStatus(twoFactorEnabled ? '2FA disabled (not recommended)' : '2FA successfully enabled.');
               }}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                twoFactorEnabled ? 'bg-blue-600' : 'bg-slate-300'
+                hasFrozenAccount
+                  ? 'bg-slate-200 cursor-not-allowed'
+                  : twoFactorEnabled ? 'bg-blue-600 cursor-pointer' : 'bg-slate-300 cursor-pointer'
               }`}
             >
               <span
@@ -82,12 +97,16 @@ export const SecurityView: React.FC = () => {
               </div>
             </div>
             <button
+              disabled={hasFrozenAccount}
               onClick={() => {
+                if (hasFrozenAccount) return;
                 setBiometricsEnabled(!biometricsEnabled);
                 triggerStatus(biometricsEnabled ? 'Biometrics disabled' : 'Biometrics enabled');
               }}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                biometricsEnabled ? 'bg-blue-600' : 'bg-slate-300'
+                hasFrozenAccount
+                  ? 'bg-slate-200 cursor-not-allowed'
+                  : biometricsEnabled ? 'bg-blue-600 cursor-pointer' : 'bg-slate-300 cursor-pointer'
               }`}
             >
               <span
@@ -108,12 +127,16 @@ export const SecurityView: React.FC = () => {
               </div>
             </div>
             <button
+              disabled={hasFrozenAccount}
               onClick={() => {
+                if (hasFrozenAccount) return;
                 setInstantAlerts(!instantAlerts);
                 triggerStatus(instantAlerts ? 'Alerts disabled' : 'Instant transaction alerts enabled');
               }}
               className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                instantAlerts ? 'bg-blue-600' : 'bg-slate-300'
+                hasFrozenAccount
+                  ? 'bg-slate-200 cursor-not-allowed'
+                  : instantAlerts ? 'bg-blue-600 cursor-pointer' : 'bg-slate-300 cursor-pointer'
               }`}
             >
               <span
@@ -151,10 +174,15 @@ export const SecurityView: React.FC = () => {
 
           <div className="mt-6 pt-4 border-t border-slate-100 flex justify-end">
             <button
+              disabled={hasFrozenAccount}
               onClick={() => triggerStatus('All other device sessions have been terminated.')}
-              className="text-xs text-red-600 hover:text-red-700 font-semibold cursor-pointer"
+              className={`text-xs font-semibold ${
+                hasFrozenAccount
+                  ? 'text-slate-400 cursor-not-allowed'
+                  : 'text-red-600 hover:text-red-700 cursor-pointer'
+              }`}
             >
-              Sign out of all other sessions
+              {hasFrozenAccount ? 'Session controls disabled while frozen' : 'Sign out of all other sessions'}
             </button>
           </div>
         </div>

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Receipt, CheckCircle2, AlertCircle, Building2, Calendar } from 'lucide-react';
 import { BankAccount, Payee } from '../../types/bank';
 import { INITIAL_PAYEES } from '../../data/mockBankData';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface BillPayModalProps {
   isOpen: boolean;
@@ -29,9 +30,15 @@ export const BillPayModal: React.FC<BillPayModalProps> = ({
 
   const currentAccount = accounts.find(a => a.id === selectedAccountId);
   const currentPayee = INITIAL_PAYEES.find(p => p.id === selectedPayeeId);
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
+  const isSourceFrozen = !!currentAccount?.isAdminFrozen;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSourceFrozen && currentAccount) {
+      setError(`${currentAccount.name} (···${currentAccount.lastFour}) is currently frozen. Only transaction history is available.`);
+      return;
+    }
     const amount = parseFloat(amountStr);
 
     if (isNaN(amount) || amount <= 0) {
@@ -111,6 +118,9 @@ export const BillPayModal: React.FC<BillPayModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-6 space-y-4">
+            {frozenAccounts.length > 0 && (
+              <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
+            )}
             {error && (
               <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -143,12 +153,15 @@ export const BillPayModal: React.FC<BillPayModalProps> = ({
               </label>
               <select
                 value={selectedAccountId}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedAccountId(e.target.value);
+                  setError('');
+                }}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-hidden font-medium"
               >
                 {eligibleAccounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    {acc.name} (···{acc.lastFour}) — Balance: ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {acc.name} (···{acc.lastFour}) — Balance: ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}{acc.isAdminFrozen ? ' [FROZEN]' : ''}
                   </option>
                 ))}
               </select>
@@ -209,9 +222,14 @@ export const BillPayModal: React.FC<BillPayModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="bg-[#0A4D8C] hover:bg-[#083E72] text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors shadow-xs cursor-pointer"
+                disabled={isSourceFrozen}
+                className={`text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors shadow-xs ${
+                  isSourceFrozen
+                    ? 'bg-rose-300 cursor-not-allowed'
+                    : 'bg-[#0A4D8C] hover:bg-[#083E72] cursor-pointer'
+                }`}
               >
-                Schedule Payment
+                {isSourceFrozen ? 'Account Frozen' : 'Schedule Payment'}
               </button>
             </div>
           </form>

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Settings, CreditCard, Download, FileText, CheckCircle2, Copy, Shield, ExternalLink } from 'lucide-react';
 import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface AccountServicesViewProps {
   accounts: BankAccount[];
@@ -15,9 +16,13 @@ export const AccountServicesView: React.FC<AccountServicesViewProps> = ({
 }) => {
   const [copiedRouting, setCopiedRouting] = useState(false);
   const [copiedAccount, setCopiedAccount] = useState(false);
+  const [serviceNotice, setServiceNotice] = useState('');
   const checking = accounts.find(a => a.type === 'checking') || accounts[0];
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
+  const hasFrozenAccount = frozenAccounts.length > 0;
 
   const copyToClipboard = (text: string, type: 'routing' | 'account') => {
+    if (hasFrozenAccount) return;
     navigator.clipboard.writeText(text);
     if (type === 'routing') {
       setCopiedRouting(true);
@@ -28,8 +33,22 @@ export const AccountServicesView: React.FC<AccountServicesViewProps> = ({
     }
   };
 
+  const triggerNotice = (msg: string) => {
+    setServiceNotice(msg);
+    setTimeout(() => setServiceNotice(''), 3500);
+  };
+
   return (
     <div className="space-y-6">
+      <FrozenAccountBanner frozenAccounts={frozenAccounts} />
+
+      {serviceNotice && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <span>{serviceNotice}</span>
+        </div>
+      )}
+
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6">
         <h1 className="text-xl font-bold text-slate-900 tracking-tight">Account Services</h1>
         <p className="text-xs text-slate-500 mt-1">
@@ -87,11 +106,16 @@ export const AccountServicesView: React.FC<AccountServicesViewProps> = ({
 
           <div className="mt-5 pt-4 border-t border-slate-100 flex justify-end">
             <button
-              onClick={() => alert('Downloaded official pre-filled Direct Deposit authorization PDF.')}
-              className="text-xs text-blue-700 hover:underline font-semibold flex items-center gap-1 cursor-pointer"
+              disabled={hasFrozenAccount}
+              onClick={() => triggerNotice('Downloaded official pre-filled Direct Deposit authorization PDF.')}
+              className={`text-xs font-semibold flex items-center gap-1 ${
+                hasFrozenAccount
+                  ? 'text-slate-400 cursor-not-allowed'
+                  : 'text-blue-700 hover:underline cursor-pointer'
+              }`}
             >
               <Download className="w-3.5 h-3.5" />
-              Download Pre-filled Direct Deposit Form (PDF)
+              {hasFrozenAccount ? 'Unavailable while account is frozen' : 'Download Pre-filled Direct Deposit Form (PDF)'}
             </button>
           </div>
         </div>
@@ -133,12 +157,22 @@ export const AccountServicesView: React.FC<AccountServicesViewProps> = ({
               </div>
 
               <div
-                onClick={() => alert('Order confirmed: A box of 100 personal checks will arrive within 5 business days.')}
-                className="p-3 rounded-xl border border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 transition-colors cursor-pointer flex items-center justify-between"
+                onClick={() => {
+                  if (!hasFrozenAccount) {
+                    triggerNotice('Order confirmed: A box of 100 personal checks will arrive within 5 business days.');
+                  }
+                }}
+                className={`p-3 rounded-xl border flex items-center justify-between transition-colors ${
+                  hasFrozenAccount
+                    ? 'border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed'
+                    : 'border-slate-200 hover:border-blue-300 hover:bg-blue-50/40 cursor-pointer'
+                }`}
               >
                 <div>
-                  <h4 className="font-bold text-slate-900">Order Personal Checks</h4>
-                  <p className="text-[11px] text-slate-500">Standard Dream Monogram checkbooks</p>
+                  <h4 className={`font-bold ${hasFrozenAccount ? 'text-slate-500' : 'text-slate-900'}`}>Order Personal Checks</h4>
+                  <p className="text-[11px] text-slate-500">
+                    {hasFrozenAccount ? 'Disabled while account is frozen' : 'Standard Dream Monogram checkbooks'}
+                  </p>
                 </div>
                 <Download className="w-4 h-4 text-slate-400" />
               </div>

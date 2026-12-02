@@ -1,12 +1,15 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { MessageCircle, ExternalLink, MapPin, Send, ShieldCheck, CheckCircle2 } from 'lucide-react';
 import { SupportMessage } from '../../types/admin';
+import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface CustomerServiceViewProps {
   messages: SupportMessage[];
   customerServicePhone: string;
   fraudHotlinePhone: string;
   onSendMessage: (text: string) => void;
+  accounts?: BankAccount[];
 }
 
 export const CustomerServiceView: React.FC<CustomerServiceViewProps> = ({
@@ -14,6 +17,7 @@ export const CustomerServiceView: React.FC<CustomerServiceViewProps> = ({
   customerServicePhone,
   fraudHotlinePhone,
   onSendMessage,
+  accounts = [],
 }) => {
   const [inputText, setInputText] = useState('');
   const [appointmentBooked, setAppointmentBooked] = useState(false);
@@ -40,8 +44,15 @@ export const CustomerServiceView: React.FC<CustomerServiceViewProps> = ({
     }
   };
 
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
+
   return (
     <div className="space-y-6">
+      <FrozenAccountBanner
+        frozenAccounts={frozenAccounts}
+        contextMessage="This account is currently frozen. Only transaction history is available; contact Chase Priority Support below or via WhatsApp for assistance."
+      />
+
       {/* Header */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6">
         <h1 className="text-xl font-bold text-slate-900 tracking-tight">Customer Support & Priority Concierge</h1>

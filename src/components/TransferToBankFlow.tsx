@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { BankAccount, Transaction } from '../types/bank';
 import { AdminSettings, PendingTransferItem } from '../types/admin';
+import { FrozenAccountBanner } from './FrozenAccountBanner';
 
 export interface InterBankTransferPayload {
   fromId: string;
@@ -108,6 +109,8 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
   }, [defaultFromAccount, accounts]);
 
   const currentFromAcc = accounts.find((a) => a.id === fromAccountId) || accounts[0];
+  const frozenAccounts = accounts.filter((a) => a.isAdminFrozen);
+  const isFromAccountFrozen = !!currentFromAcc?.isAdminFrozen;
   const availableBalance =
     currentFromAcc?.type === 'credit'
       ? (currentFromAcc.availableCredit || 0)
@@ -153,6 +156,11 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
 
   const handleNext = () => {
     setError('');
+
+    if (isFromAccountFrozen && currentFromAcc) {
+      setError(`${currentFromAcc.name} (···${currentFromAcc.lastFour}) is currently frozen. Only transaction history is available.`);
+      return;
+    }
 
     if (step === 1) {
       if (routingNumber.trim().length !== 9) {
@@ -207,6 +215,10 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
 
     if (step === 4) {
       if (!currentFromAcc) return;
+      if (currentFromAcc.isAdminFrozen) {
+        setError(`${currentFromAcc.name} (···${currentFromAcc.lastFour}) is currently frozen. Only transaction history is available.`);
+        return;
+      }
       const result = onExecuteInterBankTransfer({
         fromId: currentFromAcc.id,
         receivingBank: receivingBank.trim(),
@@ -535,6 +547,17 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
 
           {/* Main Rounded White Form Card */}
           <div className="bg-white rounded-[24px] p-5 sm:p-6 shadow-xs border border-slate-200/60 space-y-4">
+            {frozenAccounts.length > 0 && (
+              <FrozenAccountBanner
+                frozenAccounts={frozenAccounts}
+                compact
+                contextMessage={
+                  isFromAccountFrozen && currentFromAcc
+                    ? `${currentFromAcc.name} (···${currentFromAcc.lastFour}) is frozen. Only transaction history is available—transfers from this account are disabled.`
+                    : 'One or more accounts are frozen. Only transaction history is available for frozen accounts.'
+                }
+              />
+            )}
             {error && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -636,7 +659,7 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
                   >
                     {accounts.map((acc) => (
                       <option key={acc.id} value={acc.id}>
-                        {acc.name} (··{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        {acc.name} (··{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}{acc.isAdminFrozen ? ' [FROZEN]' : ''}
                       </option>
                     ))}
                   </select>
@@ -855,16 +878,19 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
             <button
               type="button"
               onClick={handleNext}
-              className={`flex-1 rounded-full py-3.5 text-sm font-semibold text-white shadow-xs transition-colors cursor-pointer ${
-                (step === 1 && isStep1Valid) ||
-                (step === 2 && isStep2Valid) ||
-                (step === 3 && isStep3Valid) ||
-                step === 4
-                  ? 'bg-[#0F172A] hover:bg-[#0B3968]'
-                  : 'bg-[#6D738A] hover:bg-[#5E647B]'
+              disabled={isFromAccountFrozen}
+              className={`flex-1 rounded-full py-3.5 text-sm font-semibold text-white shadow-xs transition-colors ${
+                isFromAccountFrozen
+                  ? 'bg-rose-300 cursor-not-allowed'
+                  : (step === 1 && isStep1Valid) ||
+                    (step === 2 && isStep2Valid) ||
+                    (step === 3 && isStep3Valid) ||
+                    step === 4
+                    ? 'bg-[#0F172A] hover:bg-[#0B3968] cursor-pointer'
+                    : 'bg-[#6D738A] hover:bg-[#5E647B] cursor-pointer'
               }`}
             >
-              {step === 4 ? 'Send Transfer' : 'Next'}
+              {isFromAccountFrozen ? 'Account Frozen' : step === 4 ? 'Send Transfer' : 'Next'}
             </button>
           </div>
         </div>

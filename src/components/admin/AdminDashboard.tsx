@@ -39,6 +39,7 @@ interface AdminDashboardProps {
   onRejectTransfer: (transferId: string, reason: string) => void;
   onHoldTransfer: (transferId: string) => void;
   onAdjustLedgerBalance: (accountId: string, amount: number, memo: string) => void;
+  onToggleAccountFreeze: (accountId: string, frozen: boolean, reason?: string) => void;
   pendingTransfers: PendingTransferItem[];
   auditLogs: AuditLogItem[];
   supportMessages: SupportMessage[];
@@ -57,6 +58,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRejectTransfer,
   onHoldTransfer,
   onAdjustLedgerBalance,
+  onToggleAccountFreeze,
   pendingTransfers,
   auditLogs,
   supportMessages,
@@ -65,13 +67,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onExitAdmin,
   onLogoutAdmin,
 }) => {
-  const [activeTab, setActiveTab] = useState<'queue' | 'support' | 'controls' | 'history' | 'audit'>('queue');
+  const [activeTab, setActiveTab] = useState<'queue' | 'accounts' | 'support' | 'controls' | 'history' | 'audit'>('queue');
   const [adjustAmountStr, setAdjustAmountStr] = useState('');
   const [adjustType, setAdjustType] = useState<'credit' | 'debit'>('credit');
   const [adjustMemo, setAdjustMemo] = useState('Administrative Treasury Adjustment');
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
+  const [freezeReasons, setFreezeReasons] = useState<Record<string, string>>({});
 
   // Support Chat & Customer Service Phone State
   const [replyText, setReplyText] = useState('');
@@ -131,6 +134,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   };
 
   const unreadSupportCount = supportMessages.filter(m => m.sender === 'user' && !m.readByAdmin).length;
+  const frozenAccountsCount = accounts.filter(a => a.isAdminFrozen).length;
 
   const pendingCount = pendingTransfers.filter(t => t.status === 'Pending Review' || t.status === 'Fraud Hold').length;
   const pendingTotal = pendingTransfers
@@ -189,17 +193,38 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           
           {/* Main Account Balance */}
           <div className="bg-white border border-slate-200/90 rounded-xl p-5 shadow-xs flex flex-col justify-between">
-            <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">Main Account Balance</span>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-mono text-slate-500 uppercase tracking-wider">Main Account Balance</span>
+              {mainAccount.isAdminFrozen && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+                  FROZEN
+                </span>
+              )}
+            </div>
             <div className="my-2">
               <span className="text-2xl sm:text-3xl font-bold text-slate-900 tabular-nums tracking-tight font-sans">
                 ${mainAccount.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
               </span>
             </div>
             <div className="flex items-center justify-between text-[11px] text-slate-500 border-t border-slate-100 pt-2">
-              <span>Status:</span>
-              <span className={`font-semibold ${adminSettings.transfersFrozen ? 'text-rose-600' : 'text-emerald-600'}`}>
-                {adminSettings.transfersFrozen ? 'Outbound Transfers Frozen' : 'Transfers Enabled'}
-              </span>
+              <span>Account Status:</span>
+              <button
+                type="button"
+                onClick={() => setActiveTab('accounts')}
+                className={`font-semibold hover:underline cursor-pointer ${
+                  mainAccount.isAdminFrozen
+                    ? 'text-rose-600'
+                    : adminSettings.transfersFrozen
+                      ? 'text-amber-600'
+                      : 'text-emerald-600'
+                }`}
+              >
+                {mainAccount.isAdminFrozen
+                  ? 'Account Frozen (Manage)'
+                  : adminSettings.transfersFrozen
+                    ? 'Outbound Transfers Frozen'
+                    : 'Active · Manage Freezes'}
+              </button>
             </div>
           </div>
 
@@ -275,6 +300,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           >
             <Clock className="w-3.5 h-3.5" />
             <span>Transfer Approval Queue ({pendingCount})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('accounts')}
+            className={`px-4 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-2 ${
+              activeTab === 'accounts'
+                ? 'bg-[#1170C3] text-white shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-200/60'
+            }`}
+          >
+            <Lock className="w-3.5 h-3.5" />
+            <span>Account Freeze Controls</span>
+            {frozenAccountsCount > 0 && (
+              <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-600 text-white leading-none">
+                {frozenAccountsCount}
+              </span>
+            )}
           </button>
 
           <button
@@ -481,6 +523,125 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   <p className="text-slate-500 mt-1">All transfers on the main account have been verified and processed.</p>
                 </div>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 1.25: INDIVIDUAL ACCOUNT FREEZE CONTROLS */}
+        {activeTab === 'accounts' && (
+          <div className="space-y-4">
+            <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs">
+              <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Individual Account Freeze Controls</h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Freeze or unfreeze a specific customer account. When frozen, its balance remains visible on login, only transaction history is permitted, and all other banking actions indicate the account is frozen.
+                  </p>
+                </div>
+                <span className={`text-xs font-mono font-semibold px-2.5 py-1 rounded-full shrink-0 ${
+                  frozenAccountsCount > 0
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                    : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                }`}>
+                  {frozenAccountsCount > 0 ? `${frozenAccountsCount} Account(s) Frozen` : 'All Accounts Active'}
+                </span>
+              </div>
+
+              <div className="divide-y divide-slate-100">
+                {accounts.map((acc) => {
+                  const isFrozen = !!acc.isAdminFrozen;
+                  const reasonValue = freezeReasons[acc.id] ?? acc.frozenReason ?? '';
+
+                  return (
+                    <div
+                      key={acc.id}
+                      className={`p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 transition-colors ${
+                        isFrozen ? 'bg-rose-50/40' : 'hover:bg-slate-50/70'
+                      }`}
+                    >
+                      <div className="space-y-2 flex-1">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <span className="text-sm font-bold text-slate-900">{acc.name}</span>
+                          <span className="text-xs font-mono text-slate-500">····{acc.lastFour}</span>
+                          <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+                            {acc.type}
+                          </span>
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider font-mono flex items-center gap-1 ${
+                              isFrozen
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            }`}
+                          >
+                            {isFrozen ? <Lock className="w-3 h-3" /> : <ShieldCheck className="w-3 h-3" />}
+                            <span>{isFrozen ? 'FROZEN' : 'ACTIVE'}</span>
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600">
+                          <span>
+                            Balance:{' '}
+                            <strong className="font-mono text-slate-900">
+                              ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                            </strong>
+                          </span>
+                          <span>
+                            Account #: <span className="font-mono text-slate-800">{acc.fullAccountNumber}</span>
+                          </span>
+                          <span>
+                            Routing: <span className="font-mono text-slate-800">{acc.routingNumber}</span>
+                          </span>
+                        </div>
+
+                        {isFrozen && acc.frozenAt && (
+                          <p className="text-[11px] text-rose-700 font-medium">
+                            Frozen since {acc.frozenAt} · Reason: {acc.frozenReason || 'Administrative compliance hold'}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:w-[430px] shrink-0">
+                        <input
+                          type="text"
+                          value={reasonValue}
+                          onChange={(e) =>
+                            setFreezeReasons((prev) => ({ ...prev, [acc.id]: e.target.value }))
+                          }
+                          placeholder="Freeze reason (optional, e.g. Security review)"
+                          disabled={isFrozen}
+                          className="flex-1 bg-white border border-slate-300 disabled:bg-slate-100 disabled:text-slate-500 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
+                        />
+
+                        {isFrozen ? (
+                          <button
+                            type="button"
+                            onClick={() => onToggleAccountFreeze(acc.id, false)}
+                            className="px-4 py-2 bg-[#0E8345] hover:bg-[#0B6E39] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs shrink-0"
+                          >
+                            <Unlock className="w-3.5 h-3.5" />
+                            <span>Unfreeze Account</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onToggleAccountFreeze(
+                                acc.id,
+                                true,
+                                reasonValue.trim() || 'Administrative security freeze placed on this account.'
+                              )
+                            }
+                            className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs shrink-0"
+                          >
+                            <Lock className="w-3.5 h-3.5" />
+                            <span>Freeze Account</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         )}

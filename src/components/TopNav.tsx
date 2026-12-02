@@ -149,6 +149,11 @@ export const TopNav: React.FC<TopNavProps> = ({
                       <div className="flex items-center gap-2">
                         <span className="font-semibold text-xs text-slate-900">{acc.name}</span>
                         <span className="text-xs text-slate-500 font-mono">···{acc.lastFour}</span>
+                        {acc.isAdminFrozen && (
+                          <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-bold uppercase">
+                            Frozen
+                          </span>
+                        )}
                       </div>
                       <span className="text-xs font-mono font-semibold text-slate-900">
                         ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}

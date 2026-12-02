@@ -14,6 +14,9 @@ export interface BankAccount {
   creditLimit?: number;
   apr?: string;
   isLocked?: boolean;
+  isAdminFrozen?: boolean;
+  frozenReason?: string;
+  frozenAt?: string;
   cardDetails?: {
     cardholderName: string;
     expiryDate: string;

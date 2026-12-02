@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Camera, CheckCircle2, AlertCircle, ShieldCheck, RefreshCw, Upload } from 'lucide-react';
 import { BankAccount } from '../../types/bank';
+import { FrozenAccountBanner } from '../FrozenAccountBanner';
 
 interface DepositCheckModalProps {
   isOpen: boolean;
@@ -29,8 +30,16 @@ export const DepositCheckModal: React.FC<DepositCheckModalProps> = ({
 
   if (!isOpen) return null;
 
+  const frozenAccounts = accounts.filter((a) => a.isAdminFrozen);
+  const selectedAccount = eligibleAccounts.find((a) => a.id === selectedAccountId) || eligibleAccounts[0];
+  const isTargetFrozen = !!selectedAccount?.isAdminFrozen;
+
   const handleDeposit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isTargetFrozen && selectedAccount) {
+      setError(`${selectedAccount.name} (···${selectedAccount.lastFour}) is currently frozen. Only transaction history is available.`);
+      return;
+    }
     const amount = parseFloat(amountStr);
 
     if (isNaN(amount) || amount <= 0) {
@@ -118,6 +127,9 @@ export const DepositCheckModal: React.FC<DepositCheckModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleDeposit} className="p-6 space-y-5">
+            {frozenAccounts.length > 0 && (
+              <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
+            )}
             {error && (
               <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
@@ -132,12 +144,15 @@ export const DepositCheckModal: React.FC<DepositCheckModalProps> = ({
               </label>
               <select
                 value={selectedAccountId}
-                onChange={(e) => setSelectedAccountId(e.target.value)}
+                onChange={(e) => {
+                  setSelectedAccountId(e.target.value);
+                  setError('');
+                }}
                 className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 focus:ring-2 focus:ring-blue-500 focus:outline-hidden font-medium"
               >
                 {eligibleAccounts.map((acc) => (
                   <option key={acc.id} value={acc.id}>
-                    {acc.name} (···{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                    {acc.name} (···{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}{acc.isAdminFrozen ? ' [FROZEN]' : ''}
                   </option>
                 ))}
               </select>
@@ -249,11 +264,15 @@ export const DepositCheckModal: React.FC<DepositCheckModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isProcessing}
-                className="bg-[#0A4D8C] hover:bg-[#083E72] disabled:opacity-50 text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors shadow-xs flex items-center gap-2 cursor-pointer"
+                disabled={isProcessing || isTargetFrozen}
+                className={`text-white text-sm font-semibold px-6 py-2.5 rounded-xl transition-colors shadow-xs flex items-center gap-2 ${
+                  isTargetFrozen
+                    ? 'bg-rose-300 cursor-not-allowed'
+                    : 'bg-[#0A4D8C] hover:bg-[#083E72] disabled:opacity-50 cursor-pointer'
+                }`}
               >
                 {isProcessing && <RefreshCw className="w-4 h-4 animate-spin" />}
-                {isProcessing ? 'Processing Check...' : 'Deposit Check'}
+                {isTargetFrozen ? 'Account Frozen' : isProcessing ? 'Processing Check...' : 'Deposit Check'}
               </button>
             </div>
           </form>

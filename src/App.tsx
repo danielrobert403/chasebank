@@ -8,6 +8,7 @@ import { SpendingWidget } from './components/SpendingWidget';
 import { QuickActions } from './components/QuickActions';
 import { MessagesWidget } from './components/MessagesWidget';
 import { LoginScreen } from './components/LoginScreen';
+import { FrozenAccountBanner } from './components/FrozenAccountBanner';
 
 // Views
 import { PayTransferView } from './components/views/PayTransferView';
@@ -407,6 +408,19 @@ export default function App() {
       .catch(err => console.error(err));
   };
 
+  const handleAdminFreezeAccount = (accountId: string, frozen: boolean, reason?: string) => {
+    fetch('/api/bank/admin-freeze-account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accountId, frozen, reason }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data?.state) applyServerState(data.state);
+      })
+      .catch(err => console.error(err));
+  };
+
   const handleUpdateAdminSettings = (newSettings: Partial<AdminSettings>) => {
     fetch('/api/bank/admin-settings', {
       method: 'POST',
@@ -528,6 +542,7 @@ export default function App() {
         onRejectTransfer={handleRejectTransfer}
         onHoldTransfer={handleHoldTransfer}
         onAdjustLedgerBalance={handleAdjustLedgerBalance}
+        onToggleAccountFreeze={handleAdminFreezeAccount}
         pendingTransfers={pendingTransfers}
         auditLogs={auditLogs}
         supportMessages={supportMessages}
@@ -538,6 +553,8 @@ export default function App() {
       />
     );
   }
+
+  const frozenAccounts = accounts.filter(a => a.isAdminFrozen);
 
   // 3. IF LOGGED IN AS NORMAL USER: Render Customer Banking Portal
   return (
@@ -598,6 +615,13 @@ export default function App() {
                   <span className="font-semibold text-slate-700">Nov 06, 2026 at 7:42 PM ET</span>
                 </div>
               </div>
+
+              {frozenAccounts.length > 0 && (
+                <FrozenAccountBanner
+                  frozenAccounts={frozenAccounts}
+                  contextMessage="Account balance remains visible. Only transaction history is available; any other banking action will indicate that the account is frozen."
+                />
+              )}
 
               {/* 3 Account Cards (Checking, Savings, Freedom Credit Card) */}
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -720,12 +744,13 @@ export default function App() {
 
           {/* TAB 5: SECURITY */}
           {activeTab === 'security' && (
-            <SecurityView />
+            <SecurityView accounts={accounts} />
           )}
 
           {/* TAB 6: CUSTOMER SERVICE */}
           {activeTab === 'customer-service' && (
             <CustomerServiceView
+              accounts={accounts}
               messages={supportMessages}
               customerServicePhone={adminSettings.customerServicePhone || '1-800-432-3117'}
               fraudHotlinePhone={adminSettings.fraudHotlinePhone || '1-800-955-9060'}
@@ -818,6 +843,7 @@ export default function App() {
       <OfferModal
         isOpen={isOfferModalOpen}
         onClose={() => setIsOfferModalOpen(false)}
+        frozenAccounts={frozenAccounts}
       />
 
     </div>
