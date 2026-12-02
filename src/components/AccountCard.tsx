@@ -112,7 +112,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
               </span>
               <span className="text-xs text-slate-500 block">
                 {isAdminFrozen ? (
-                  <span className="text-rose-600 font-semibold">Frozen · Only transaction history available</span>
+                  <span className="text-rose-600 font-semibold">Account frozen. Transaction history only.</span>
                 ) : (
                   'Available credit'
                 )}
@@ -193,7 +193,7 @@ export const AccountCard: React.FC<AccountCardProps> = ({
           {isAdminFrozen && (
             <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-700 bg-rose-100/80 border border-rose-200 px-2.5 py-1 rounded-md">
               <Lock className="w-3 h-3 shrink-0" />
-              <span>Account Frozen · Transaction history only</span>
+              <span>Account frozen. Transaction history only.</span>
             </div>
           )}
         </div>

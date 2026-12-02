@@ -74,7 +74,6 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
-  const [freezeReasons, setFreezeReasons] = useState<Record<string, string>>({});
 
   // Support Chat & Customer Service Phone State
   const [replyText, setReplyText] = useState('');
@@ -550,12 +549,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="divide-y divide-slate-100">
                 {accounts.map((acc) => {
                   const isFrozen = !!acc.isAdminFrozen;
-                  const reasonValue = freezeReasons[acc.id] ?? acc.frozenReason ?? '';
 
                   return (
                     <div
                       key={acc.id}
-                      className={`p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5 transition-colors ${
+                      className={`p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors ${
                         isFrozen ? 'bg-rose-50/40' : 'hover:bg-slate-50/70'
                       }`}
                     >
@@ -595,23 +593,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
                         {isFrozen && acc.frozenAt && (
                           <p className="text-[11px] text-rose-700 font-medium">
-                            Frozen since {acc.frozenAt} · Reason: {acc.frozenReason || 'Administrative compliance hold'}
+                            Frozen since {acc.frozenAt}
                           </p>
                         )}
                       </div>
 
-                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 lg:w-[430px] shrink-0">
-                        <input
-                          type="text"
-                          value={reasonValue}
-                          onChange={(e) =>
-                            setFreezeReasons((prev) => ({ ...prev, [acc.id]: e.target.value }))
-                          }
-                          placeholder="Freeze reason (optional, e.g. Security review)"
-                          disabled={isFrozen}
-                          className="flex-1 bg-white border border-slate-300 disabled:bg-slate-100 disabled:text-slate-500 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
-                        />
-
+                      <div className="shrink-0">
                         {isFrozen ? (
                           <button
                             type="button"
@@ -624,13 +611,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                         ) : (
                           <button
                             type="button"
-                            onClick={() =>
-                              onToggleAccountFreeze(
-                                acc.id,
-                                true,
-                                reasonValue.trim() || 'Administrative security freeze placed on this account.'
-                              )
-                            }
+                            onClick={() => onToggleAccountFreeze(acc.id, true)}
                             className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs shrink-0"
                           >
                             <Lock className="w-3.5 h-3.5" />

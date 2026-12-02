@@ -48,10 +48,7 @@ export const CustomerServiceView: React.FC<CustomerServiceViewProps> = ({
 
   return (
     <div className="space-y-6">
-      <FrozenAccountBanner
-        frozenAccounts={frozenAccounts}
-        contextMessage="This account is currently frozen. Only transaction history is available; contact Chase Priority Support below or via WhatsApp for assistance."
-      />
+      <FrozenAccountBanner frozenAccounts={frozenAccounts} />
 
       {/* Header */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6">

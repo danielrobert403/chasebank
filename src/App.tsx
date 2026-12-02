@@ -617,10 +617,7 @@ export default function App() {
               </div>
 
               {frozenAccounts.length > 0 && (
-                <FrozenAccountBanner
-                  frozenAccounts={frozenAccounts}
-                  contextMessage="Account balance remains visible. Only transaction history is available; any other banking action will indicate that the account is frozen."
-                />
+                <FrozenAccountBanner frozenAccounts={frozenAccounts} />
               )}
 
               {/* 3 Account Cards (Checking, Savings, Freedom Credit Card) */}

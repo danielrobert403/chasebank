@@ -883,7 +883,7 @@ app.post('/api/bank/admin-freeze-account', (req: Request, res: Response) => {
       read: false,
       type: 'security',
       description: nextFrozen
-        ? `${targetAcc.name} (···${targetAcc.lastFour}) has been frozen. Only transaction history is available. ${cleanReason}`
+        ? `${targetAcc.name} (···${targetAcc.lastFour}) — Account frozen. Transaction history only.`
         : `${targetAcc.name} (···${targetAcc.lastFour}) is now active with full banking access restored.`,
     },
     ...alerts,

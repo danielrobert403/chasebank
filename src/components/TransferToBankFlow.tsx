@@ -548,15 +548,7 @@ export const TransferToBankFlow: React.FC<TransferToBankFlowProps> = ({
           {/* Main Rounded White Form Card */}
           <div className="bg-white rounded-[24px] p-5 sm:p-6 shadow-xs border border-slate-200/60 space-y-4">
             {frozenAccounts.length > 0 && (
-              <FrozenAccountBanner
-                frozenAccounts={frozenAccounts}
-                compact
-                contextMessage={
-                  isFromAccountFrozen && currentFromAcc
-                    ? `${currentFromAcc.name} (···${currentFromAcc.lastFour}) is frozen. Only transaction history is available—transfers from this account are disabled.`
-                    : 'One or more accounts are frozen. Only transaction history is available for frozen accounts.'
-                }
-              />
+              <FrozenAccountBanner frozenAccounts={frozenAccounts} compact />
             )}
             {error && (
               <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
