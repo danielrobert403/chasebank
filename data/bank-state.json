@@ -1,0 +1,490 @@
+{
+  "revision": 4,
+  "accounts": [
+    {
+      "id": "chk-3421",
+      "name": "Dream Total Checking",
+      "officialName": "Dream Total Checking Account",
+      "type": "checking",
+      "lastFour": "3421",
+      "fullAccountNumber": "492019483421",
+      "routingNumber": "021000021",
+      "balance": 173944.65,
+      "availableBalance": 173944.65,
+      "isLocked": false,
+      "isAdminFrozen": true,
+      "frozenReason": "Administrative security freeze placed on this account.",
+      "frozenAt": "Dec 2, 2026 · 11:21 PM"
+    },
+    {
+      "id": "sav-8765",
+      "name": "Dream Savings",
+      "officialName": "Dream High-Yield Relationship Savings",
+      "type": "savings",
+      "lastFour": "8765",
+      "fullAccountNumber": "891048298765",
+      "routingNumber": "021000021",
+      "balance": 70392.18,
+      "availableBalance": 70392.18,
+      "apr": "4.35% APY",
+      "isLocked": false,
+      "isAdminFrozen": true,
+      "frozenReason": "Administrative security freeze placed on this account.",
+      "frozenAt": "Dec 2, 2026 · 11:21 PM"
+    },
+    {
+      "id": "crd-9012",
+      "name": "Dream Freedom",
+      "officialName": "Dream Freedom Unlimited® Visa Signature",
+      "type": "credit",
+      "lastFour": "9012",
+      "fullAccountNumber": "4147209849129012",
+      "routingNumber": "021000021",
+      "balance": 1236.89,
+      "availableCredit": 8763.11,
+      "creditLimit": 10000,
+      "apr": "18.24% APR",
+      "isLocked": false,
+      "cardDetails": {
+        "cardholderName": "PAULINA VILLARREAL",
+        "expiryDate": "10/29",
+        "cvv": "842",
+        "isFrozen": false,
+        "autoPayEnabled": true,
+        "minimumPayment": 35,
+        "paymentDueDate": "Nov 14, 2026",
+        "lastStatementBalance": 1104.2,
+        "rewardsPoints": 48920
+      },
+      "isAdminFrozen": true,
+      "frozenReason": "Administrative security freeze placed on this account.",
+      "frozenAt": "Dec 2, 2026 · 11:21 PM"
+    }
+  ],
+  "transactions": [
+    {
+      "id": "tx-1796148160717",
+      "accountId": "chk-3421",
+      "date": "Dec 1, 2026 · 6:02 PM",
+      "isoDate": "2026-12-01T18:02:40.741Z",
+      "description": "Test Recipient (Wells Fargo)",
+      "subtext": "FedWire Transfer · Acct ····3210",
+      "category": "Other",
+      "amount": -100,
+      "status": "Pending",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "WIRE-406679387",
+      "memo": "Test Wire",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Test Recipient",
+        "receivingBank": "Wells Fargo",
+        "routingNumber": "121000248",
+        "accountNumber": "9876543210",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-406679387",
+        "memo": "Test Wire",
+        "securityPin": "1234"
+      }
+    },
+    {
+      "id": "tx-nwc-5000",
+      "accountId": "chk-3421",
+      "date": "Nov 30, 2026 · 12:25 AM",
+      "isoDate": "2026-11-30T00:25:00.000Z",
+      "description": "Nicholas W Corallo (Bank of America, N.A.)",
+      "subtext": "FedWire Transfer · Acct ····7014",
+      "category": "Other",
+      "amount": -5000,
+      "status": "Pending",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "WIRE-480395845",
+      "memo": "FedWire Transfer",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Nicholas W Corallo",
+        "receivingBank": "Bank of America, N.A.",
+        "routingNumber": "026009593",
+        "accountNumber": "····7014",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-480395845",
+        "memo": "FedWire Transfer"
+      }
+    },
+    {
+      "id": "tx-nwc-1750",
+      "accountId": "chk-3421",
+      "date": "Nov 30, 2026 · 12:13 AM",
+      "isoDate": "2026-11-30T00:13:00.000Z",
+      "description": "Nicholas W Corallo (Bank of America, N.A.)",
+      "subtext": "FedWire Transfer · Acct ····7014",
+      "category": "Other",
+      "amount": -1750,
+      "status": "Pending",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "WIRE-392434663",
+      "memo": "Personal",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Nicholas W Corallo",
+        "receivingBank": "Bank of America, N.A.",
+        "routingNumber": "026009593",
+        "accountNumber": "····7014",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-392434663",
+        "memo": "Personal"
+      }
+    },
+    {
+      "id": "tx-dw-21500",
+      "accountId": "chk-3421",
+      "date": "Nov 25, 2026",
+      "isoDate": "2026-11-25",
+      "description": "Drum Workshop Inc. (Ally Bank)",
+      "subtext": "FedWire Transfer · Acct ····0043",
+      "category": "Other",
+      "amount": -21500,
+      "status": "Posted",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "WIRE-964820116",
+      "memo": "Payment for a custom DW Collector's Series 5-piece shell pack and DW 9000 Series hardware",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Drum Workshop Inc.",
+        "receivingBank": "Ally Bank",
+        "routingNumber": "124003116",
+        "accountNumber": "1125790043",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-964820116",
+        "memo": "Payment for a custom DW Collector's Series 5-piece shell pack and DW 9000 Series hardware"
+      }
+    },
+    {
+      "id": "tx-1",
+      "accountId": "chk-3421",
+      "date": "Nov 07, 2026",
+      "isoDate": "2026-11-07",
+      "description": "SoundCraft Management LLC",
+      "subtext": "FedWire Transfer Out · Chase ····4819",
+      "category": "Other",
+      "amount": -3840,
+      "status": "Posted",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "WIRE-951042-OUT",
+      "memo": "Management commission & production wire"
+    },
+    {
+      "id": "tx-2",
+      "accountId": "chk-3421",
+      "date": "Nov 06, 2026",
+      "isoDate": "2026-11-06",
+      "description": "Republic Records (UMG)",
+      "subtext": "Universal Music Group · Royalty Settlement",
+      "category": "Income",
+      "amount": 115640.5,
+      "status": "Posted",
+      "merchantLogoKey": "republic",
+      "referenceNumber": "WIRE-940281-UMG",
+      "memo": "Republic Records (Universal Music Group) Artist Earnings & Master Royalties"
+    },
+    {
+      "id": "tx-3",
+      "accountId": "chk-3421",
+      "date": "Nov 05, 2026",
+      "isoDate": "2026-11-05",
+      "description": "Spotify Earnings",
+      "subtext": "Spotify for Artists · Streaming Royalties",
+      "category": "Income",
+      "amount": 32024.75,
+      "status": "Posted",
+      "merchantLogoKey": "spotify",
+      "referenceNumber": "ACH-772849-SPT",
+      "memo": "Monthly Spotify Streaming Royalties & Catalog Earnings"
+    },
+    {
+      "id": "tx-4",
+      "accountId": "chk-3421",
+      "date": "Nov 04, 2026",
+      "isoDate": "2026-11-04",
+      "description": "Lava Records",
+      "subtext": "Record Label Distribution · Direct Wire",
+      "category": "Income",
+      "amount": 59820.15,
+      "status": "Posted",
+      "merchantLogoKey": "lava",
+      "referenceNumber": "WIRE-839218-LAVA",
+      "memo": "Lava Records Recording & Publishing Earnings Payout"
+    },
+    {
+      "id": "tx-5",
+      "accountId": "chk-3421",
+      "date": "Nov 03, 2026",
+      "isoDate": "2026-11-03",
+      "description": "Vanguard Touring & Production",
+      "subtext": "ACH Transfer Out · Wells Fargo ····7304",
+      "category": "Other",
+      "amount": -1450.75,
+      "status": "Posted",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "TRF-882410-OUT",
+      "memo": "Studio session & stage gear transfer"
+    },
+    {
+      "id": "tx-6",
+      "accountId": "sav-8765",
+      "date": "Nov 02, 2026",
+      "isoDate": "2026-11-02",
+      "description": "Capital One · External Transfer",
+      "subtext": "ACH Transfer Out · ····9102",
+      "category": "Other",
+      "amount": -1250,
+      "status": "Posted",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "TRF-740192-SAV",
+      "memo": "External savings transfer"
+    },
+    {
+      "id": "tx-7",
+      "accountId": "sav-8765",
+      "date": "Nov 01, 2026",
+      "isoDate": "2026-11-01",
+      "description": "Universal Music Group · Reserve",
+      "subtext": "Royalty Savings Allocation · 4.35% APY",
+      "category": "Income",
+      "amount": 71642.18,
+      "status": "Posted",
+      "merchantLogoKey": "deposit",
+      "referenceNumber": "ACH-661920-SAV",
+      "memo": "Savings allocation from Spotify & Republic Records royalty reserve"
+    }
+  ],
+  "alerts": [
+    {
+      "id": "alt-1796253690178",
+      "title": "Account Frozen: Dream Freedom (···9012)",
+      "date": "Today",
+      "timestamp": "11:21:30 PM",
+      "read": false,
+      "type": "security",
+      "description": "Dream Freedom (···9012) has been frozen. Only transaction history is available. Administrative security freeze placed on this account."
+    },
+    {
+      "id": "alt-1796253688149",
+      "title": "Account Frozen: Dream Savings (···8765)",
+      "date": "Today",
+      "timestamp": "11:21:28 PM",
+      "read": false,
+      "type": "security",
+      "description": "Dream Savings (···8765) has been frozen. Only transaction history is available. Administrative security freeze placed on this account."
+    },
+    {
+      "id": "alt-1796253686657",
+      "title": "Account Frozen: Dream Total Checking (···3421)",
+      "date": "Today",
+      "timestamp": "11:21:26 PM",
+      "read": false,
+      "type": "security",
+      "description": "Dream Total Checking (···3421) has been frozen. Only transaction history is available. Administrative security freeze placed on this account."
+    },
+    {
+      "id": "alt-1",
+      "title": "Your wire deposit was posted",
+      "date": "Nov 06, 2026",
+      "timestamp": "Nov 06, 2026 · 9:15 AM",
+      "read": false,
+      "type": "deposit",
+      "description": "Republic Records (Universal Music Group) royalty settlement of $115,640.50 posted to Checking (...3421)."
+    },
+    {
+      "id": "alt-2",
+      "title": "Spotify streaming payout posted",
+      "date": "Nov 05, 2026",
+      "timestamp": "Nov 05, 2026 · 6:00 AM",
+      "read": true,
+      "type": "statement",
+      "description": "Spotify Earnings direct deposit of $32,024.75 has cleared into Checking (...3421)."
+    },
+    {
+      "id": "alt-3",
+      "title": "Label royalty payout received",
+      "date": "Nov 04, 2026",
+      "timestamp": "Nov 04, 2026 · 11:20 AM",
+      "read": true,
+      "type": "deposit",
+      "description": "Lava Records direct wire of $59,820.15 posted to Dream Total Checking (...3421)."
+    }
+  ],
+  "adminSettings": {
+    "transfersFrozen": false,
+    "dailyTransferLimit": 50000,
+    "approvalThreshold": 1000,
+    "autoFraudFilter": true,
+    "allowInternationalWires": true,
+    "ledgerBalanceNote": "Standard Operations Balance Verified",
+    "customerServicePhone": "1-800-432-3117",
+    "fraudHotlinePhone": "1-800-955-9060"
+  },
+  "pendingTransfers": [
+    {
+      "id": "ptx-1796148160717",
+      "txId": "tx-1796148160717",
+      "fromAccountId": "chk-3421",
+      "fromAccountName": "Dream Total Checking (···3421)",
+      "toRecipient": "Test Recipient · Wells Fargo (···3210)",
+      "fundsHeld": true,
+      "amount": 100,
+      "date": "Dec 1, 2026 · 6:02 PM",
+      "timestamp": "Dec 1, 2026 · 6:02 PM",
+      "memo": "Test Wire",
+      "status": "Pending Review",
+      "riskScore": "Low",
+      "flagReason": "FedWire outbound transfer awaiting settlement decision",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Test Recipient",
+        "receivingBank": "Wells Fargo",
+        "routingNumber": "121000248",
+        "accountNumber": "9876543210",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-406679387",
+        "memo": "Test Wire",
+        "securityPin": "1234"
+      }
+    },
+    {
+      "id": "ptx-nwc-5000",
+      "txId": "tx-nwc-5000",
+      "fromAccountId": "chk-3421",
+      "fromAccountName": "Dream Total Checking (···3421)",
+      "toRecipient": "Nicholas W Corallo · Bank of America, N.A. (···7014)",
+      "fundsHeld": true,
+      "amount": 5000,
+      "date": "Nov 30, 2026 · 12:25 AM",
+      "timestamp": "Nov 30, 2026 · 12:25 AM",
+      "memo": "FedWire Transfer",
+      "status": "Pending Review",
+      "riskScore": "High",
+      "flagReason": "FedWire outbound transfer awaiting settlement decision",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Nicholas W Corallo",
+        "receivingBank": "Bank of America, N.A.",
+        "routingNumber": "026009593",
+        "accountNumber": "····7014",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-480395845",
+        "memo": "FedWire Transfer"
+      }
+    },
+    {
+      "id": "ptx-nwc-1750",
+      "txId": "tx-nwc-1750",
+      "fromAccountId": "chk-3421",
+      "fromAccountName": "Dream Total Checking (···3421)",
+      "toRecipient": "Nicholas W Corallo · Bank of America, N.A. (···7014)",
+      "fundsHeld": true,
+      "amount": 1750,
+      "date": "Nov 30, 2026 · 12:13 AM",
+      "timestamp": "Nov 30, 2026 · 12:13 AM",
+      "memo": "Personal",
+      "status": "Pending Review",
+      "riskScore": "Medium",
+      "flagReason": "FedWire outbound transfer awaiting settlement decision",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Nicholas W Corallo",
+        "receivingBank": "Bank of America, N.A.",
+        "routingNumber": "026009593",
+        "accountNumber": "····7014",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-392434663",
+        "memo": "Personal"
+      }
+    },
+    {
+      "id": "ptx-dw-21500",
+      "txId": "tx-dw-21500",
+      "fromAccountId": "chk-3421",
+      "fromAccountName": "Dream Total Checking (···3421)",
+      "toRecipient": "Drum Workshop Inc. · Ally Bank (···0043)",
+      "fundsHeld": true,
+      "amount": 21500,
+      "date": "Nov 25, 2026",
+      "timestamp": "Wed, Nov 25, 2026 · 2:15 PM",
+      "memo": "FedWire: Payment for a custom DW Collector's Series 5-piece shell pack and DW 9000 Series hardware (ABA: 124003116)",
+      "status": "Approved",
+      "riskScore": "High",
+      "flagReason": "FedWire outbound transfer awaiting settlement decision",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Drum Workshop Inc.",
+        "receivingBank": "Ally Bank",
+        "routingNumber": "124003116",
+        "accountNumber": "1125790043",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-964820116",
+        "memo": "Payment for a custom DW Collector's Series 5-piece shell pack and DW 9000 Series hardware"
+      }
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "log-1796253690178",
+      "timestamp": "11:21:30 PM",
+      "operator": "OP-8492 (Super Admin)",
+      "action": "ACCOUNT_FROZEN",
+      "details": "Froze account Dream Freedom (···9012). Reason: Administrative security freeze placed on this account.",
+      "severity": "alert"
+    },
+    {
+      "id": "log-1796253688149",
+      "timestamp": "11:21:28 PM",
+      "operator": "OP-8492 (Super Admin)",
+      "action": "ACCOUNT_FROZEN",
+      "details": "Froze account Dream Savings (···8765). Reason: Administrative security freeze placed on this account.",
+      "severity": "alert"
+    },
+    {
+      "id": "log-1796253686657",
+      "timestamp": "11:21:26 PM",
+      "operator": "OP-8492 (Super Admin)",
+      "action": "ACCOUNT_FROZEN",
+      "details": "Froze account Dream Total Checking (···3421). Reason: Administrative security freeze placed on this account.",
+      "severity": "alert"
+    },
+    {
+      "id": "log-1796148160717",
+      "timestamp": "6:02:40 PM",
+      "operator": "TRANSFER_GATEWAY",
+      "action": "INTERBANK_TRANSFER_PENDING",
+      "details": "FedWire to Test Recipient at Wells Fargo ($100.00) queued as Pending for admin approval or decline.",
+      "severity": "info"
+    },
+    {
+      "id": "log-1",
+      "timestamp": "Nov 06, 2026 · 07:15:20 AM",
+      "operator": "OP-8492 (Super Admin)",
+      "action": "SYSTEM_BOOT_VERIFICATION",
+      "details": "Treasury reserve confirmed. Reconciliation completed against Federal Reserve settlement.",
+      "severity": "info"
+    },
+    {
+      "id": "log-2",
+      "timestamp": "Nov 04, 2026 · 04:30:11 PM",
+      "operator": "OP-8492 (Super Admin)",
+      "action": "THRESHOLD_UPDATED",
+      "details": "Supervisor transfer approval threshold set to $1,000.00 for account chk-3421.",
+      "severity": "info"
+    }
+  ],
+  "supportMessages": [
+    {
+      "id": "msg-1",
+      "sender": "banker",
+      "senderName": "Chase Priority Support",
+      "text": "Hello Paulina! Welcome to Chase Bank Dedicated Priority Support. How can I assist you with your checking, savings, or cards today?",
+      "time": "10:00 AM",
+      "readByAdmin": true
+    }
+  ]
+}

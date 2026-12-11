@@ -68,12 +68,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onLogoutAdmin,
 }) => {
   const [activeTab, setActiveTab] = useState<'queue' | 'accounts' | 'support' | 'controls' | 'history' | 'audit'>('queue');
+  const mainAccount = accounts.find(a => a.type === 'checking') || accounts[0];
+  const [adjustAccountId, setAdjustAccountId] = useState<string>(mainAccount?.id || 'chk-3421');
   const [adjustAmountStr, setAdjustAmountStr] = useState('');
   const [adjustType, setAdjustType] = useState<'credit' | 'debit'>('credit');
-  const [adjustMemo, setAdjustMemo] = useState('Administrative Treasury Adjustment');
+  const [adjustMemo, setAdjustMemo] = useState('');
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
+
+  // Threshold slider draft state to prevent sync glitching while dragging
+  const [thresholdDraft, setThresholdDraft] = useState<number>(adminSettings.approvalThreshold);
+  const isDraggingThresholdRef = React.useRef(false);
+
+  React.useEffect(() => {
+    if (!isDraggingThresholdRef.current) {
+      setThresholdDraft(adminSettings.approvalThreshold);
+    }
+  }, [adminSettings.approvalThreshold]);
 
   // Support Chat & Customer Service Phone State
   const [replyText, setReplyText] = useState('');
@@ -96,18 +108,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     }
   }, [activeTab, supportMessages, onMarkSupportRead]);
 
-  // Main checking account (...3421)
-  const mainAccount = accounts.find(a => a.type === 'checking') || accounts[0];
+  const commitThresholdValue = (val: number) => {
+    isDraggingThresholdRef.current = false;
+    setThresholdDraft(val);
+    if (val !== adminSettings.approvalThreshold) {
+      onUpdateAdminSettings({ approvalThreshold: val });
+    }
+  };
 
   const handleExecuteAdjustment = (e: React.FormEvent) => {
     e.preventDefault();
     const amount = parseFloat(adjustAmountStr);
-    if (isNaN(amount) || amount <= 0) return;
+    const cleanDesc = adjustMemo.trim();
+    if (isNaN(amount) || amount <= 0 || !cleanDesc) return;
 
+    const targetId = accounts.some(a => a.id === adjustAccountId) ? adjustAccountId : mainAccount.id;
     const finalAmount = adjustType === 'credit' ? amount : -amount;
-    onAdjustLedgerBalance(mainAccount.id, finalAmount, adjustMemo);
-    setAdjustSuccessMsg(`Successfully executed ledger ${adjustType.toUpperCase()} of $${amount.toFixed(2)}.`);
+    onAdjustLedgerBalance(targetId, finalAmount, cleanDesc);
+    setAdjustSuccessMsg(
+      adjustType === 'credit'
+        ? `Deposited $${amount.toFixed(2)} — "${cleanDesc}".`
+        : `Debited $${amount.toFixed(2)} — "${cleanDesc}".`
+    );
     setAdjustAmountStr('');
+    setAdjustMemo('');
     setTimeout(() => setAdjustSuccessMsg(''), 3500);
   };
 
@@ -773,19 +797,25 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
                 <div className="flex justify-between items-center text-xs">
                   <span className="font-semibold text-slate-800">Auto-Approval Threshold</span>
-                  <span className="font-mono font-bold text-[#1170C3]">${adminSettings.approvalThreshold.toFixed(2)}</span>
+                  <span className="font-mono font-bold text-[#1170C3]">${thresholdDraft.toFixed(2)}</span>
                 </div>
                 <input
                   type="range"
                   min="200"
                   max="10000"
                   step="100"
-                  value={adminSettings.approvalThreshold}
-                  onChange={(e) => onUpdateAdminSettings({ approvalThreshold: parseFloat(e.target.value) })}
+                  value={thresholdDraft}
+                  onChange={(e) => {
+                    isDraggingThresholdRef.current = true;
+                    setThresholdDraft(parseFloat(e.target.value));
+                  }}
+                  onMouseUp={(e) => commitThresholdValue(parseFloat((e.target as HTMLInputElement).value))}
+                  onTouchEnd={(e) => commitThresholdValue(parseFloat((e.target as HTMLInputElement).value))}
+                  onKeyUp={(e) => commitThresholdValue(parseFloat((e.target as HTMLInputElement).value))}
                   className="w-full accent-[#1170C3] cursor-pointer"
                 />
                 <p className="text-[11px] text-slate-500">
-                  Any customer transfer exceeding <strong>${adminSettings.approvalThreshold.toFixed(2)}</strong> will be paused and routed directly to this admin console for verification.
+                  Any customer transfer exceeding <strong>${thresholdDraft.toFixed(2)}</strong> will be paused and routed directly to this admin console for verification.
                 </p>
               </div>
 
@@ -842,12 +872,12 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
-            {/* Manual Ledger Balance Adjustment Form */}
+            {/* Account Deposit & Balance Adjustment Form */}
             <div className="bg-white border border-slate-200/90 rounded-xl p-6 flex flex-col justify-between shadow-xs">
               <div>
-                <h3 className="font-bold text-sm text-slate-900">Manual Ledger Adjustment</h3>
+                <h3 className="font-bold text-sm text-slate-900">Account Deposit &amp; Balance Adjustment</h3>
                 <p className="text-xs text-slate-500 mt-1">
-                  Inject funds or execute debit corrections on the main checking account.
+                  Deposit funds or record a debit on an account. The transaction header will match your entered description.
                 </p>
 
                 {adjustSuccessMsg && (
@@ -869,7 +899,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      + Credit Account (Add Funds)
+                      + Deposit (Add Funds)
                     </button>
                     <button
                       type="button"
@@ -880,20 +910,39 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                           : 'bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100'
                       }`}
                     >
-                      - Debit Account (Deduct Funds)
+                      - Debit (Deduct Funds)
                     </button>
+                  </div>
+
+                  {/* Target Account */}
+                  <div>
+                    <label className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
+                      Account
+                    </label>
+                    <select
+                      value={adjustAccountId}
+                      onChange={(e) => setAdjustAccountId(e.target.value)}
+                      className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
+                    >
+                      {accounts.map(acc => (
+                        <option key={acc.id} value={acc.id}>
+                          {acc.name} (···{acc.lastFour}) — ${acc.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                        </option>
+                      ))}
+                    </select>
                   </div>
 
                   {/* Amount */}
                   <div>
                     <label className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                      Adjustment Amount ($ USD)
+                      Amount ($ USD)
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold">$</span>
                       <input
                         type="number"
                         step="0.01"
+                        min="0.01"
                         placeholder="0.00"
                         value={adjustAmountStr}
                         onChange={(e) => setAdjustAmountStr(e.target.value)}
@@ -903,15 +952,16 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
                   </div>
 
-                  {/* Reason / Memo */}
+                  {/* Description */}
                   <div>
                     <label className="block text-[11px] font-mono uppercase text-slate-500 mb-1">
-                      Compliance Audit Reason / Reference
+                      Description
                     </label>
                     <input
                       type="text"
                       value={adjustMemo}
                       onChange={(e) => setAdjustMemo(e.target.value)}
+                      placeholder="e.g., Royalty Deposit, Client Wire Settlement"
                       className="w-full bg-white border border-slate-300 rounded-xl px-3.5 py-2 text-xs text-slate-900 focus:outline-hidden focus:ring-2 focus:ring-[#1170C3]"
                       required
                     />
@@ -921,13 +971,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     type="submit"
                     className="w-full py-2.5 bg-[#1170C3] hover:bg-[#0D5CA0] text-white text-xs font-bold rounded-xl transition-colors cursor-pointer shadow-xs"
                   >
-                    Post Ledger Adjustment
+                    {adjustType === 'credit' ? 'Post Deposit' : 'Post Debit'}
                   </button>
                 </form>
               </div>
 
               <div className="text-[10px] text-slate-400 font-mono pt-4 border-t border-slate-100 mt-6">
-                All ledger corrections are permanent and recorded under Operator ID OP-8492.
+                All deposits and balance updates are recorded under Operator ID OP-8492.
               </div>
             </div>
 

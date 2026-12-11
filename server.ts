@@ -25,6 +25,7 @@ const STATE_FILE = path.join(DATA_DIR, 'bank-state.json');
 
 interface PersistedBankState {
   revision: number;
+  lastModifiedAt?: number;
   accounts: BankAccount[];
   transactions: Transaction[];
   alerts: AlertNotification[];
@@ -36,6 +37,7 @@ interface PersistedBankState {
 
 // Authoritative Cross-Device Bank State
 let revision = 0;
+let lastModifiedAt = Date.now();
 let accounts: BankAccount[] = JSON.parse(JSON.stringify(INITIAL_ACCOUNTS));
 let transactions: Transaction[] = JSON.parse(JSON.stringify(INITIAL_TRANSACTIONS));
 let alerts: AlertNotification[] = JSON.parse(JSON.stringify(INITIAL_ALERTS));
@@ -47,6 +49,7 @@ let supportMessages: SupportMessage[] = JSON.parse(JSON.stringify(INITIAL_SUPPOR
 function getFullState(): PersistedBankState {
   return {
     revision,
+    lastModifiedAt,
     accounts,
     transactions,
     alerts,
@@ -77,6 +80,7 @@ function loadStateFromDisk() {
     const parsed = JSON.parse(raw) as Partial<PersistedBankState>;
     if (Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
       revision = typeof parsed.revision === 'number' ? parsed.revision : 1;
+      lastModifiedAt = typeof parsed.lastModifiedAt === 'number' ? parsed.lastModifiedAt : Date.now();
       accounts = parsed.accounts;
       transactions = parsed.transactions;
       if (Array.isArray(parsed.alerts)) alerts = parsed.alerts;
@@ -96,6 +100,28 @@ loadStateFromDisk();
 // Connected Realtime SSE Clients
 const sseClients = new Set<Response>();
 
+function broadcastState(payloadStr?: string) {
+  const dataStr = payloadStr ?? JSON.stringify(getFullState());
+  for (const client of Array.from(sseClients)) {
+    try {
+      client.write(`data: ${dataStr}\n\n`);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}
+
+// Keepalive heartbeat so proxies and mobile browsers do not drop idle SSE connections
+setInterval(() => {
+  for (const client of Array.from(sseClients)) {
+    try {
+      client.write(`: keepalive\n\n`);
+    } catch {
+      sseClients.delete(client);
+    }
+  }
+}, 20000);
+
 function getRealtimeDateString(): string {
   const now = new Date();
   return now.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) +
@@ -109,37 +135,48 @@ function getRealtimeTimeString(): string {
 
 function commitAndBroadcast() {
   revision += 1;
+  lastModifiedAt = Date.now();
   saveStateToDisk();
-  const payload = JSON.stringify(getFullState());
-  for (const client of sseClients) {
-    client.write(`data: ${payload}\n\n`);
-  }
+  broadcastState();
 }
 
 // 1. SSE Real-time Endpoint
 app.get('/api/bank/events', (req: Request, res: Response) => {
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': 'no-cache, no-transform',
     'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
   });
+  res.flushHeaders?.();
 
-  res.write(`data: ${JSON.stringify(getFullState())}\n\n`);
+  try {
+    res.write(`data: ${JSON.stringify(getFullState())}\n\n`);
+  } catch {
+    return;
+  }
 
   sseClients.add(res);
 
-  req.on('close', () => {
+  const cleanup = () => {
     sseClients.delete(res);
-  });
+  };
+
+  req.on('close', cleanup);
+  res.on('error', cleanup);
 });
 
 // 2. Fetch Full State
 app.get('/api/bank/state', (_req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
   res.json(getFullState());
 });
 
 // 2.5. Restore state from client backup ONLY when server started clean (revision === 0)
 app.post('/api/bank/sync-state', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
   const incoming = req.body as Partial<PersistedBankState>;
   if (
     revision === 0 &&
@@ -149,6 +186,7 @@ app.post('/api/bank/sync-state', (req: Request, res: Response) => {
     Array.isArray(incoming.transactions)
   ) {
     revision = incoming.revision;
+    lastModifiedAt = typeof incoming.lastModifiedAt === 'number' ? incoming.lastModifiedAt : Date.now();
     accounts = incoming.accounts;
     transactions = incoming.transactions;
     if (Array.isArray(incoming.alerts)) alerts = incoming.alerts;
@@ -157,10 +195,7 @@ app.post('/api/bank/sync-state', (req: Request, res: Response) => {
     if (Array.isArray(incoming.auditLogs)) auditLogs = incoming.auditLogs;
     if (Array.isArray(incoming.supportMessages)) supportMessages = incoming.supportMessages;
     saveStateToDisk();
-    const payload = JSON.stringify(getFullState());
-    for (const client of sseClients) {
-      client.write(`data: ${payload}\n\n`);
-    }
+    broadcastState();
   }
   res.json({ state: getFullState() });
 });
@@ -762,13 +797,37 @@ app.post('/api/bank/admin-hold', (req: Request, res: Response) => {
   res.json({ success: true, state: getFullState() });
 });
 
-// 10. Admin: Ledger Adjustment (Credit or Debit)
+// 10. Admin: Deposit or Balance Adjustment (Credit or Debit)
 app.post('/api/bank/admin-adjust', (req: Request, res: Response) => {
-  const { accountId, amount, memo } = req.body;
+  const { accountId, amount, memo, description } = req.body;
   const numAmount = parseFloat(amount);
+
+  if (isNaN(numAmount) || numAmount === 0) {
+    return res.status(400).json({ error: 'Invalid adjustment amount' });
+  }
+
+  const targetAcc = accounts.find(acc => acc.id === accountId);
+  if (!targetAcc) {
+    return res.status(404).json({ error: 'Account not found' });
+  }
+
+  const rawDesc =
+    typeof description === 'string' && description.trim()
+      ? description.trim()
+      : typeof memo === 'string' && memo.trim()
+        ? memo.trim()
+        : '';
+  const cleanDesc = rawDesc || (numAmount > 0 ? 'Direct Deposit' : 'Account Debit');
 
   accounts = accounts.map(acc => {
     if (acc.id === accountId) {
+      if (acc.type === 'credit') {
+        return {
+          ...acc,
+          balance: Math.max(0, acc.balance - numAmount),
+          availableCredit: (acc.availableCredit || 0) + numAmount,
+        };
+      }
       return {
         ...acc,
         balance: acc.balance + numAmount,
@@ -783,14 +842,14 @@ app.post('/api/bank/admin-adjust', (req: Request, res: Response) => {
     accountId,
     date: getRealtimeDateString(),
     isoDate: new Date().toISOString(),
-    description: numAmount > 0 ? 'Admin Ledger Credit' : 'Admin Ledger Debit',
-    subtext: memo || 'Treasury Correction',
+    description: cleanDesc,
+    subtext: cleanDesc,
     category: numAmount > 0 ? 'Income' : 'Other',
     amount: numAmount,
     status: 'Posted',
-    merchantLogoKey: 'deposit',
-    referenceNumber: `ADJ-${Math.floor(100000 + Math.random() * 900000)}`,
-    memo: memo || '',
+    merchantLogoKey: numAmount > 0 ? 'deposit' : 'transfer',
+    referenceNumber: `${numAmount > 0 ? 'DEP' : 'TRF'}-${Math.floor(100000 + Math.random() * 900000)}`,
+    memo: cleanDesc,
   };
 
   transactions = [newTx, ...transactions];
@@ -800,9 +859,9 @@ app.post('/api/bank/admin-adjust', (req: Request, res: Response) => {
       id: `log-${Date.now()}`,
       timestamp: getRealtimeTimeString(),
       operator: 'OP-8492 (Super Admin)',
-      action: 'LEDGER_BALANCE_OVERRIDE',
-      details: `Executed ${numAmount > 0 ? 'Credit' : 'Debit'} of $${Math.abs(numAmount).toFixed(2)} on account ${accountId}. Memo: ${memo}.`,
-      severity: 'warning',
+      action: numAmount > 0 ? 'ACCOUNT_DEPOSIT' : 'ACCOUNT_DEBIT',
+      details: `Executed ${numAmount > 0 ? 'Deposit' : 'Debit'} of $${Math.abs(numAmount).toFixed(2)} on ${targetAcc.name} (···${targetAcc.lastFour}). Description: ${cleanDesc}.`,
+      severity: 'info',
     },
     ...auditLogs,
   ];

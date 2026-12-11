@@ -48,6 +48,7 @@ const LEGACY_STORAGE_KEYS = ['chase_bank_state_v5', 'chase_bank_state_v4', 'chas
 
 interface CachedBankState {
   revision: number;
+  lastModifiedAt?: number;
   accounts: BankAccount[];
   transactions: Transaction[];
   alerts: AlertNotification[];
@@ -65,6 +66,7 @@ function loadCachedState(): CachedBankState | null {
       if (Array.isArray(parsed.accounts) && Array.isArray(parsed.transactions)) {
         return {
           revision: typeof parsed.revision === 'number' ? parsed.revision : 0,
+          lastModifiedAt: typeof parsed.lastModifiedAt === 'number' ? parsed.lastModifiedAt : 0,
           accounts: parsed.accounts,
           transactions: parsed.transactions,
           alerts: Array.isArray(parsed.alerts) ? parsed.alerts : INITIAL_ALERTS,
@@ -96,6 +98,7 @@ function loadCachedState(): CachedBankState | null {
         if (extraTx.length > 0 || extraPending.length > 0) {
           return {
             revision: oldParsed.revision ?? 1,
+            lastModifiedAt: typeof oldParsed.lastModifiedAt === 'number' ? oldParsed.lastModifiedAt : 0,
             accounts: INITIAL_ACCOUNTS,
             transactions: [...extraTx, ...INITIAL_TRANSACTIONS],
             alerts: Array.isArray(oldParsed.alerts) ? oldParsed.alerts : INITIAL_ALERTS,
@@ -129,6 +132,10 @@ export default function App() {
 
   const initialCached = React.useMemo(() => loadCachedState(), []);
   const currentRevisionRef = React.useRef<number>(initialCached?.revision ?? 0);
+  const lastModifiedAtRef = React.useRef<number>(initialCached?.lastModifiedAt ?? 0);
+  const hasBootstrappedRef = React.useRef<boolean>(false);
+  const isRestoringRef = React.useRef<boolean>(false);
+  const latestSnapshotRef = React.useRef<CachedBankState | null>(initialCached);
 
   // Authoritative State (Synchronized across all devices + persistent storage)
   const [accounts, setAccounts] = useState<BankAccount[]>(initialCached?.accounts ?? INITIAL_ACCOUNTS);
@@ -159,6 +166,7 @@ export default function App() {
   // Sync state received from server and persist snapshot locally
   const applyServerState = useCallback((data: {
     revision?: number;
+    lastModifiedAt?: number;
     accounts?: BankAccount[];
     transactions?: Transaction[];
     alerts?: AlertNotification[];
@@ -166,104 +174,178 @@ export default function App() {
     pendingTransfers?: PendingTransferItem[];
     auditLogs?: AuditLogItem[];
     supportMessages?: SupportMessage[];
-  }) => {
-    if (typeof data.revision === 'number') {
-      currentRevisionRef.current = data.revision;
+  }, force = false) => {
+    if (!data || !Array.isArray(data.accounts) || !Array.isArray(data.transactions)) {
+      return;
     }
-    if (data.accounts) setAccounts(data.accounts);
-    if (data.transactions) setTransactions(data.transactions);
+
+    const incomingRev = typeof data.revision === 'number' ? data.revision : 0;
+    const incomingTs = typeof data.lastModifiedAt === 'number' ? data.lastModifiedAt : 0;
+    const currentRev = currentRevisionRef.current;
+    const currentTs = lastModifiedAtRef.current;
+
+    if (!force) {
+      if (incomingRev < currentRev) return;
+      if (incomingRev === currentRev && incomingTs <= currentTs) return;
+    }
+
+    hasBootstrappedRef.current = true;
+    currentRevisionRef.current = incomingRev;
+    lastModifiedAtRef.current = incomingTs || Date.now();
+
+    const mergedSettings = data.adminSettings
+      ? { ...INITIAL_ADMIN_SETTINGS, ...data.adminSettings }
+      : INITIAL_ADMIN_SETTINGS;
+
+    setAccounts(data.accounts);
+    setTransactions(data.transactions);
     if (data.alerts) setAlerts(data.alerts);
-    if (data.adminSettings) setAdminSettings({ ...INITIAL_ADMIN_SETTINGS, ...data.adminSettings });
+    setAdminSettings(mergedSettings);
     if (data.pendingTransfers) setPendingTransfers(data.pendingTransfers);
     if (data.auditLogs) setAuditLogs(data.auditLogs);
     if (data.supportMessages) setSupportMessages(data.supportMessages);
 
+    const snapshot: CachedBankState = {
+      revision: incomingRev,
+      lastModifiedAt: lastModifiedAtRef.current,
+      accounts: data.accounts,
+      transactions: data.transactions,
+      alerts: data.alerts ?? INITIAL_ALERTS,
+      adminSettings: mergedSettings,
+      pendingTransfers: data.pendingTransfers ?? INITIAL_PENDING_TRANSFERS,
+      auditLogs: data.auditLogs ?? INITIAL_AUDIT_LOGS,
+      supportMessages: data.supportMessages ?? INITIAL_SUPPORT_MESSAGES,
+    };
+    latestSnapshotRef.current = snapshot;
+
     try {
-      if (data.accounts && data.transactions) {
-        localStorage.setItem(
-          STORAGE_KEY,
-          JSON.stringify({
-            revision: typeof data.revision === 'number' ? data.revision : currentRevisionRef.current,
-            accounts: data.accounts,
-            transactions: data.transactions,
-            alerts: data.alerts ?? INITIAL_ALERTS,
-            adminSettings: data.adminSettings ? { ...INITIAL_ADMIN_SETTINGS, ...data.adminSettings } : INITIAL_ADMIN_SETTINGS,
-            pendingTransfers: data.pendingTransfers ?? INITIAL_PENDING_TRANSFERS,
-            auditLogs: data.auditLogs ?? INITIAL_AUDIT_LOGS,
-            supportMessages: data.supportMessages ?? INITIAL_SUPPORT_MESSAGES,
-          })
-        );
-      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     } catch {
       // ignore storage quota errors
     }
   }, []);
 
+  const restoreServerFromClient = useCallback(() => {
+    if (isRestoringRef.current) return;
+    const snapshot = latestSnapshotRef.current || loadCachedState();
+    if (!snapshot || snapshot.revision <= 0) return;
+
+    isRestoringRef.current = true;
+    fetch('/api/bank/sync-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(snapshot),
+    })
+      .then(r => r.json())
+      .then(syncRes => {
+        if (syncRes?.state) applyServerState(syncRes.state, true);
+      })
+      .catch(() => {})
+      .finally(() => {
+        isRestoringRef.current = false;
+      });
+  }, [applyServerState]);
+
   // REALTIME CROSS-DEVICE SYNC: Connect to Server-Sent Events (SSE) and polling fallback
   useEffect(() => {
-    // 1. Initial State Fetch (and restore local snapshot if an ephemeral server restarted clean)
-    fetch('/api/bank/state')
-      .then(res => res.json())
-      .then((data: Partial<CachedBankState>) => {
-        const cached = loadCachedState();
-        if (
-          (data.revision ?? 0) === 0 &&
-          cached &&
-          cached.revision > 0
-        ) {
-          fetch('/api/bank/sync-state', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(cached),
-          })
-            .then(r => r.json())
-            .then(syncRes => {
-              if (syncRes?.state) applyServerState(syncRes.state);
-            })
-            .catch(() => {});
-        } else {
-          applyServerState(data);
-        }
-      })
-      .catch(() => {
-        // Fallback to local cached state if offline
-      });
-
-    // 2. Server-Sent Events (SSE) for instant cross-device broadcast
+    let isMounted = true;
     let eventSource: EventSource | null = null;
-    try {
-      eventSource = new EventSource('/api/bank/events');
-      eventSource.onmessage = (event) => {
-        try {
-          const parsed = JSON.parse(event.data);
-          if ((parsed.revision ?? 0) >= currentRevisionRef.current || (parsed.revision ?? 0) > 0) {
-            applyServerState(parsed);
-          }
-        } catch {
-          // ignore parse error
-        }
-      };
-    } catch {
-      // EventSource not supported or failed
-    }
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
-    // 3. Periodic polling fallback every 2.5 seconds to guarantee multi-device updates on any mobile network
-    const interval = setInterval(() => {
-      fetch('/api/bank/state')
+    const handleIncomingState = (data: Partial<CachedBankState>) => {
+      if (!isMounted || !data) return;
+      const incomingRev = data.revision ?? 0;
+      const cached = latestSnapshotRef.current || loadCachedState();
+
+      if (incomingRev === 0 && (currentRevisionRef.current > 0 || (cached && cached.revision > 0))) {
+        restoreServerFromClient();
+        return;
+      }
+
+      applyServerState(data, !hasBootstrappedRef.current);
+    };
+
+    const fetchLatestState = () => {
+      fetch(`/api/bank/state?t=${Date.now()}`, { cache: 'no-store' })
         .then(res => res.json())
-        .then(data => {
-          if ((data.revision ?? 0) >= currentRevisionRef.current || (data.revision ?? 0) > 0) {
-            applyServerState(data);
-          }
+        .then((data: Partial<CachedBankState>) => {
+          handleIncomingState(data);
         })
-        .catch(() => {});
-    }, 2500);
+        .catch(() => {
+          // Fallback to local cached state if offline
+        });
+    };
+
+    // 1. Initial Authoritative Fetch
+    fetchLatestState();
+
+    // 2. Server-Sent Events (SSE) with automatic reconnection
+    const connectSSE = () => {
+      if (!isMounted) return;
+      try {
+        eventSource = new EventSource('/api/bank/events');
+        eventSource.onmessage = (event) => {
+          try {
+            const parsed = JSON.parse(event.data) as Partial<CachedBankState>;
+            handleIncomingState(parsed);
+          } catch {
+            // ignore parse error
+          }
+        };
+        eventSource.onerror = () => {
+          if (eventSource) {
+            eventSource.close();
+            eventSource = null;
+          }
+          if (isMounted && !reconnectTimer) {
+            reconnectTimer = setTimeout(() => {
+              reconnectTimer = null;
+              connectSSE();
+            }, 3000);
+          }
+        };
+      } catch {
+        // EventSource not supported or failed
+      }
+    };
+
+    connectSSE();
+
+    // 3. Periodic no-store polling fallback every 2.5s (only applies state if revision/timestamp increased)
+    const interval = setInterval(fetchLatestState, 2500);
+
+    // 4. Immediate sync when returning to tab/app on mobile or desktop
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'visible') {
+        fetchLatestState();
+      }
+    };
+    window.addEventListener('focus', handleVisibilityOrFocus);
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus);
+
+    // 5. Same-browser multi-tab instant sync
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) {
+        try {
+          const parsed = JSON.parse(e.newValue) as Partial<CachedBankState>;
+          applyServerState(parsed);
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener('storage', handleStorage);
 
     return () => {
+      isMounted = false;
       if (eventSource) eventSource.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
       clearInterval(interval);
+      window.removeEventListener('focus', handleVisibilityOrFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
+      window.removeEventListener('storage', handleStorage);
     };
-  }, [applyServerState]);
+  }, [applyServerState, restoreServerFromClient]);
 
   // Handle Login from the exact Chase login form
   const handleLogin = (role: 'user' | 'admin', _user: string) => {
@@ -356,7 +438,7 @@ export default function App() {
   };
 
   // Live Admin Actions
-  const handleApproveTransfer = (transferId: string) => {
+  const handleApproveTransfer = useCallback((transferId: string) => {
     fetch('/api/bank/admin-approve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -367,9 +449,9 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error(err));
-  };
+  }, [applyServerState]);
 
-  const handleRejectTransfer = (transferId: string, reason: string) => {
+  const handleRejectTransfer = useCallback((transferId: string, reason: string) => {
     fetch('/api/bank/admin-reject', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -380,9 +462,9 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error(err));
-  };
+  }, [applyServerState]);
 
-  const handleHoldTransfer = (transferId: string) => {
+  const handleHoldTransfer = useCallback((transferId: string) => {
     fetch('/api/bank/admin-hold', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -393,22 +475,22 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error(err));
-  };
+  }, [applyServerState]);
 
-  const handleAdjustLedgerBalance = (accountId: string, amount: number, memo: string) => {
+  const handleAdjustLedgerBalance = useCallback((accountId: string, amount: number, memo: string) => {
     fetch('/api/bank/admin-adjust', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ accountId, amount, memo }),
+      body: JSON.stringify({ accountId, amount, memo, description: memo }),
     })
       .then(res => res.json())
       .then(data => {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error(err));
-  };
+  }, [applyServerState]);
 
-  const handleAdminFreezeAccount = (accountId: string, frozen: boolean, reason?: string) => {
+  const handleAdminFreezeAccount = useCallback((accountId: string, frozen: boolean, reason?: string) => {
     fetch('/api/bank/admin-freeze-account', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -419,9 +501,10 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error(err));
-  };
+  }, [applyServerState]);
 
-  const handleUpdateAdminSettings = (newSettings: Partial<AdminSettings>) => {
+  const handleUpdateAdminSettings = useCallback((newSettings: Partial<AdminSettings>) => {
+    setAdminSettings(prev => ({ ...prev, ...newSettings }));
     fetch('/api/bank/admin-settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -432,7 +515,7 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error(err));
-  };
+  }, [applyServerState]);
 
   const handleMarkAlertRead = (id: string) => {
     setAlerts(prev => prev.map(a => (a.id === id ? { ...a, read: true } : a)));
@@ -495,7 +578,7 @@ export default function App() {
       .catch(err => console.error('Failed to send support message', err));
   };
 
-  const handleSendAdminSupportReply = (text: string) => {
+  const handleSendAdminSupportReply = useCallback((text: string) => {
     fetch('/api/bank/support-message', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -506,9 +589,9 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(err => console.error('Failed to send support reply', err));
-  };
+  }, [applyServerState]);
 
-  const handleMarkSupportRead = () => {
+  const handleMarkSupportRead = useCallback(() => {
     fetch('/api/bank/support-read', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -518,7 +601,7 @@ export default function App() {
         if (data?.state) applyServerState(data.state);
       })
       .catch(() => {});
-  };
+  }, [applyServerState]);
 
   const handlePayTransferClick = (account: BankAccount) => {
     setTransferFromAccount(account);
