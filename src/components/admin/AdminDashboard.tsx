@@ -26,6 +26,7 @@ import {
   Send,
   ChevronDown,
   ChevronUp,
+  Trash2,
 } from 'lucide-react';
 import { BankAccount, Transaction, TransferDetails } from '../../types/bank';
 import { AdminSettings, AuditLogItem, PendingTransferItem, SupportMessage } from '../../types/admin';
@@ -39,6 +40,7 @@ interface AdminDashboardProps {
   onRejectTransfer: (transferId: string, reason: string) => void;
   onHoldTransfer: (transferId: string) => void;
   onAdjustLedgerBalance: (accountId: string, amount: number, memo: string) => void;
+  onDeleteTransaction: (txId: string) => void;
   onToggleAccountFreeze: (accountId: string, frozen: boolean, reason?: string) => void;
   pendingTransfers: PendingTransferItem[];
   auditLogs: AuditLogItem[];
@@ -58,6 +60,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   onRejectTransfer,
   onHoldTransfer,
   onAdjustLedgerBalance,
+  onDeleteTransaction,
   onToggleAccountFreeze,
   pendingTransfers,
   auditLogs,
@@ -76,6 +79,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const [adjustSuccessMsg, setAdjustSuccessMsg] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedTxId, setExpandedTxId] = useState<string | null>(null);
+  const [confirmDeleteTxId, setConfirmDeleteTxId] = useState<string | null>(null);
+  const [txDeletedMsg, setTxDeletedMsg] = useState('');
 
   // Threshold slider draft state to prevent sync glitching while dragging
   const [thresholdDraft, setThresholdDraft] = useState<number>(adminSettings.approvalThreshold);
@@ -987,14 +992,14 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
         {/* TAB 3: MAIN ACCOUNT LEDGER HISTORY */}
         {activeTab === 'history' && (
           <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-xs">
-            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">Main Account Live Transaction Stream</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Complete ledger for {mainAccount.name} (···{mainAccount.lastFour}) with real-time timestamps
+                  Complete transaction history across accounts with real-time timestamps and delete controls
                 </p>
               </div>
-              <div className="relative w-64">
+              <div className="relative w-full sm:w-64">
                 <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input
                   type="text"
@@ -1006,6 +1011,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
             </div>
 
+            {txDeletedMsg && (
+              <div className="mx-6 mt-4 p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>{txDeletedMsg}</span>
+              </div>
+            )}
+
             <div className="divide-y divide-slate-100 text-xs">
               {transactions
                 .filter(t => !searchQuery || t.description.toLowerCase().includes(searchQuery.toLowerCase()))
@@ -1014,6 +1026,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   const details: TransferDetails = t.transferDetails || matchedPending?.transferDetails || {};
                   const srcAcc = accounts.find(a => a.id === t.accountId);
                   const isExpanded = expandedTxId === t.id;
+                  const isConfirmingDelete = confirmDeleteTxId === t.id;
 
                   return (
                   <div key={t.id} className="hover:bg-slate-50/70 transition-colors">
@@ -1044,6 +1057,47 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                             {t.status}
                           </span>
                         </div>
+
+                        <div
+                          className="flex items-center gap-1.5"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {isConfirmingDelete ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  onDeleteTransaction(t.id);
+                                  setConfirmDeleteTxId(null);
+                                  if (expandedTxId === t.id) setExpandedTxId(null);
+                                  setTxDeletedMsg(`Deleted "${t.description}" from transaction history.`);
+                                  setTimeout(() => setTxDeletedMsg(''), 3500);
+                                }}
+                                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer shadow-xs"
+                              >
+                                Delete
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteTxId(null)}
+                                className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteTxId(t.id)}
+                              title="Delete transaction from history"
+                              aria-label={`Delete ${t.description} from history`}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+
                         <span className="text-slate-400">
                           {isExpanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
                         </span>
@@ -1101,6 +1155,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                   </div>
                   );
                 })}
+              {transactions.filter(t => !searchQuery || t.description.toLowerCase().includes(searchQuery.toLowerCase())).length === 0 && (
+                <div className="p-10 text-center text-slate-500 text-xs">
+                  No transactions match your filter.
+                </div>
+              )}
             </div>
           </div>
         )}

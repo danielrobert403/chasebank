@@ -490,6 +490,20 @@ export default function App() {
       .catch(err => console.error(err));
   }, [applyServerState]);
 
+  const handleDeleteTransaction = useCallback((txId: string) => {
+    setSelectedTransaction(prev => (prev?.id === txId ? null : prev));
+    fetch('/api/bank/admin-delete-transaction', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ txId }),
+    })
+      .then(res => res.json())
+      .then(data => {
+        if (data?.state) applyServerState(data.state);
+      })
+      .catch(err => console.error('Failed to delete transaction', err));
+  }, [applyServerState]);
+
   const handleAdminFreezeAccount = useCallback((accountId: string, frozen: boolean, reason?: string) => {
     fetch('/api/bank/admin-freeze-account', {
       method: 'POST',
@@ -625,6 +639,7 @@ export default function App() {
         onRejectTransfer={handleRejectTransfer}
         onHoldTransfer={handleHoldTransfer}
         onAdjustLedgerBalance={handleAdjustLedgerBalance}
+        onDeleteTransaction={handleDeleteTransaction}
         onToggleAccountFreeze={handleAdminFreezeAccount}
         pendingTransfers={pendingTransfers}
         auditLogs={auditLogs}

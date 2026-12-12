@@ -870,6 +870,37 @@ app.post('/api/bank/admin-adjust', (req: Request, res: Response) => {
   res.json({ success: true, transaction: newTx, state: getFullState() });
 });
 
+// 10.5. Admin: Delete Transaction from History
+app.post('/api/bank/admin-delete-transaction', (req: Request, res: Response) => {
+  const { txId } = req.body;
+  if (typeof txId !== 'string' || !txId.trim()) {
+    return res.status(400).json({ error: 'Invalid transaction ID' });
+  }
+
+  const targetTx = transactions.find(t => t.id === txId);
+  if (!targetTx) {
+    return res.status(404).json({ error: 'Transaction not found' });
+  }
+
+  transactions = transactions.filter(t => t.id !== txId);
+  pendingTransfers = pendingTransfers.filter(p => p.txId !== txId);
+
+  auditLogs = [
+    {
+      id: `log-${Date.now()}`,
+      timestamp: getRealtimeTimeString(),
+      operator: 'OP-8492 (Super Admin)',
+      action: 'TRANSACTION_DELETED',
+      details: `Deleted transaction "${targetTx.description}" (${targetTx.referenceNumber}, $${Math.abs(targetTx.amount).toFixed(2)}) from transaction history.`,
+      severity: 'warning',
+    },
+    ...auditLogs,
+  ];
+
+  commitAndBroadcast();
+  res.json({ success: true, deletedTxId: txId, state: getFullState() });
+});
+
 // 11. Admin: Update Policy Settings
 app.post('/api/bank/admin-settings', (req: Request, res: Response) => {
   const newSettings = req.body;
