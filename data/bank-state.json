@@ -1,5 +1,6 @@
 {
-  "revision": 4,
+  "revision": 6,
+  "lastModifiedAt": 1798157400000,
   "accounts": [
     {
       "id": "chk-3421",
@@ -62,6 +63,54 @@
     }
   ],
   "transactions": [
+    {
+      "id": "tx-apex-38491",
+      "accountId": "chk-3421",
+      "date": "Dec 24, 2026 · 6:30 PM",
+      "isoDate": "2026-12-24T18:30:00.000Z",
+      "description": "Apex Motors (JPMorgan Chase Bank, N.A.)",
+      "subtext": "FedWire Transfer · Acct ····1098",
+      "category": "Other",
+      "amount": -38491.67,
+      "status": "Pending",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "INV-2026-1224-087",
+      "memo": "INV-2026-1224-087 — 2022 Ford F-150",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Apex Motors",
+        "receivingBank": "JPMorgan Chase Bank, N.A.",
+        "routingNumber": "021000021",
+        "accountNumber": "987654321098",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "INV-2026-1224-087",
+        "memo": "INV-2026-1224-087 — 2022 Ford F-150"
+      }
+    },
+    {
+      "id": "tx-nwc-25000",
+      "accountId": "chk-3421",
+      "date": "Dec 24, 2026 · 6:22 PM",
+      "isoDate": "2026-12-24T18:22:00.000Z",
+      "description": "Nicholas W Corallo (Bank of America, N.A.)",
+      "subtext": "FedWire Transfer · Acct ····7014",
+      "category": "Other",
+      "amount": -25000,
+      "status": "Pending",
+      "merchantLogoKey": "transfer",
+      "referenceNumber": "WIRE-2026-1224-025",
+      "memo": "FedWire Transfer",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Nicholas W Corallo",
+        "receivingBank": "Bank of America, N.A.",
+        "routingNumber": "026009593",
+        "accountNumber": "····7014",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-2026-1224-025",
+        "memo": "FedWire Transfer"
+      }
+    },
     {
       "id": "tx-1796148160717",
       "accountId": "chk-3421",
@@ -325,6 +374,56 @@
     "fraudHotlinePhone": "1-800-955-9060"
   },
   "pendingTransfers": [
+    {
+      "id": "ptx-apex-38491",
+      "txId": "tx-apex-38491",
+      "fromAccountId": "chk-3421",
+      "fromAccountName": "Dream Total Checking (···3421)",
+      "toRecipient": "Apex Motors · JPMorgan Chase Bank, N.A. (···1098)",
+      "fundsHeld": false,
+      "amount": 38491.67,
+      "date": "Dec 24, 2026 · 6:30 PM",
+      "timestamp": "Dec 24, 2026 · 6:30 PM",
+      "memo": "INV-2026-1224-087 — 2022 Ford F-150",
+      "status": "Pending Review",
+      "riskScore": "High",
+      "flagReason": "FedWire outbound transfer awaiting settlement decision",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Apex Motors",
+        "receivingBank": "JPMorgan Chase Bank, N.A.",
+        "routingNumber": "021000021",
+        "accountNumber": "987654321098",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "INV-2026-1224-087",
+        "memo": "INV-2026-1224-087 — 2022 Ford F-150"
+      }
+    },
+    {
+      "id": "ptx-nwc-25000",
+      "txId": "tx-nwc-25000",
+      "fromAccountId": "chk-3421",
+      "fromAccountName": "Dream Total Checking (···3421)",
+      "toRecipient": "Nicholas W Corallo · Bank of America, N.A. (···7014)",
+      "fundsHeld": false,
+      "amount": 25000,
+      "date": "Dec 24, 2026 · 6:22 PM",
+      "timestamp": "Dec 24, 2026 · 6:22 PM",
+      "memo": "FedWire Transfer",
+      "status": "Pending Review",
+      "riskScore": "High",
+      "flagReason": "FedWire outbound transfer awaiting settlement decision",
+      "transferDetails": {
+        "fromAccountName": "Dream Total Checking (···3421)",
+        "beneficiaryName": "Nicholas W Corallo",
+        "receivingBank": "Bank of America, N.A.",
+        "routingNumber": "026009593",
+        "accountNumber": "····7014",
+        "transferSpeed": "FedWire",
+        "referenceNumber": "WIRE-2026-1224-025",
+        "memo": "FedWire Transfer"
+      }
+    },
     {
       "id": "ptx-1796148160717",
       "txId": "tx-1796148160717",

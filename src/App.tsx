@@ -49,6 +49,7 @@ const LEGACY_STORAGE_KEYS = ['chase_bank_state_v5', 'chase_bank_state_v4', 'chas
 interface CachedBankState {
   revision: number;
   lastModifiedAt?: number;
+  serverBootId?: string;
   accounts: BankAccount[];
   transactions: Transaction[];
   alerts: AlertNotification[];
@@ -133,9 +134,11 @@ export default function App() {
   const initialCached = React.useMemo(() => loadCachedState(), []);
   const currentRevisionRef = React.useRef<number>(initialCached?.revision ?? 0);
   const lastModifiedAtRef = React.useRef<number>(initialCached?.lastModifiedAt ?? 0);
+  const serverBootIdRef = React.useRef<string | null>(null);
   const hasBootstrappedRef = React.useRef<boolean>(false);
   const isRestoringRef = React.useRef<boolean>(false);
   const latestSnapshotRef = React.useRef<CachedBankState | null>(initialCached);
+  const fetchLatestStateRef = React.useRef<() => void>(() => {});
 
   // Authoritative State (Synchronized across all devices + persistent storage)
   const [accounts, setAccounts] = useState<BankAccount[]>(initialCached?.accounts ?? INITIAL_ACCOUNTS);
@@ -167,6 +170,7 @@ export default function App() {
   const applyServerState = useCallback((data: {
     revision?: number;
     lastModifiedAt?: number;
+    serverBootId?: string;
     accounts?: BankAccount[];
     transactions?: Transaction[];
     alerts?: AlertNotification[];
@@ -181,17 +185,24 @@ export default function App() {
 
     const incomingRev = typeof data.revision === 'number' ? data.revision : 0;
     const incomingTs = typeof data.lastModifiedAt === 'number' ? data.lastModifiedAt : 0;
+    const incomingBootId = typeof data.serverBootId === 'string' ? data.serverBootId : null;
     const currentRev = currentRevisionRef.current;
     const currentTs = lastModifiedAtRef.current;
+    const serverRestarted = Boolean(
+      incomingBootId && serverBootIdRef.current && incomingBootId !== serverBootIdRef.current
+    );
 
-    if (!force) {
+    if (!force && hasBootstrappedRef.current && !serverRestarted) {
       if (incomingRev < currentRev) return;
       if (incomingRev === currentRev && incomingTs <= currentTs) return;
     }
 
     hasBootstrappedRef.current = true;
     currentRevisionRef.current = incomingRev;
-    lastModifiedAtRef.current = incomingTs || Date.now();
+    lastModifiedAtRef.current = incomingTs;
+    if (incomingBootId) {
+      serverBootIdRef.current = incomingBootId;
+    }
 
     const mergedSettings = data.adminSettings
       ? { ...INITIAL_ADMIN_SETTINGS, ...data.adminSettings }
@@ -207,7 +218,8 @@ export default function App() {
 
     const snapshot: CachedBankState = {
       revision: incomingRev,
-      lastModifiedAt: lastModifiedAtRef.current,
+      lastModifiedAt: incomingTs,
+      serverBootId: incomingBootId ?? serverBootIdRef.current ?? undefined,
       accounts: data.accounts,
       transactions: data.transactions,
       alerts: data.alerts ?? INITIAL_ALERTS,
@@ -246,7 +258,7 @@ export default function App() {
       });
   }, [applyServerState]);
 
-  // REALTIME CROSS-DEVICE SYNC: Connect to Server-Sent Events (SSE) and polling fallback
+  // REALTIME CROSS-DEVICE SYNC: Automatic Server-Sent Events (SSE) and polling fallback
   useEffect(() => {
     let isMounted = true;
     let eventSource: EventSource | null = null;
@@ -267,7 +279,10 @@ export default function App() {
 
     const fetchLatestState = () => {
       fetch(`/api/bank/state?t=${Date.now()}`, { cache: 'no-store' })
-        .then(res => res.json())
+        .then(res => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.json();
+        })
         .then((data: Partial<CachedBankState>) => {
           handleIncomingState(data);
         })
@@ -275,6 +290,8 @@ export default function App() {
           // Fallback to local cached state if offline
         });
     };
+
+    fetchLatestStateRef.current = fetchLatestState;
 
     // 1. Initial Authoritative Fetch
     fetchLatestState();
@@ -284,6 +301,10 @@ export default function App() {
       if (!isMounted) return;
       try {
         eventSource = new EventSource('/api/bank/events');
+        eventSource.onopen = () => {
+          // Re-sync after reconnect in case events were missed while disconnected
+          fetchLatestState();
+        };
         eventSource.onmessage = (event) => {
           try {
             const parsed = JSON.parse(event.data) as Partial<CachedBankState>;
@@ -301,7 +322,7 @@ export default function App() {
             reconnectTimer = setTimeout(() => {
               reconnectTimer = null;
               connectSSE();
-            }, 3000);
+            }, 2500);
           }
         };
       } catch {
@@ -311,24 +332,31 @@ export default function App() {
 
     connectSSE();
 
-    // 3. Periodic no-store polling fallback every 2.5s (only applies state if revision/timestamp increased)
-    const interval = setInterval(fetchLatestState, 2500);
+    // 3. Periodic no-store polling fallback every 2s (guarantees sync on mobile proxies that buffer SSE)
+    const interval = setInterval(fetchLatestState, 2000);
 
-    // 4. Immediate sync when returning to tab/app on mobile or desktop
+    // 4. Immediate sync when returning to tab/app or regaining connectivity
     const handleVisibilityOrFocus = () => {
       if (document.visibilityState === 'visible') {
         fetchLatestState();
       }
     };
     window.addEventListener('focus', handleVisibilityOrFocus);
+    window.addEventListener('online', handleVisibilityOrFocus);
     document.addEventListener('visibilitychange', handleVisibilityOrFocus);
 
-    // 5. Same-browser multi-tab instant sync
+    // 5. Same-browser multi-tab instant sync (only accept newer state from the same server boot)
     const handleStorage = (e: StorageEvent) => {
       if (e.key === STORAGE_KEY && e.newValue) {
         try {
           const parsed = JSON.parse(e.newValue) as Partial<CachedBankState>;
-          applyServerState(parsed);
+          if (
+            parsed.serverBootId &&
+            serverBootIdRef.current &&
+            parsed.serverBootId === serverBootIdRef.current
+          ) {
+            applyServerState(parsed);
+          }
         } catch {
           // ignore
         }
@@ -338,10 +366,12 @@ export default function App() {
 
     return () => {
       isMounted = false;
+      fetchLatestStateRef.current = () => {};
       if (eventSource) eventSource.close();
       if (reconnectTimer) clearTimeout(reconnectTimer);
       clearInterval(interval);
       window.removeEventListener('focus', handleVisibilityOrFocus);
+      window.removeEventListener('online', handleVisibilityOrFocus);
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus);
       window.removeEventListener('storage', handleStorage);
     };
@@ -524,11 +554,17 @@ export default function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(newSettings),
     })
-      .then(res => res.json())
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
       .then(data => {
         if (data?.state) applyServerState(data.state);
       })
-      .catch(err => console.error(err));
+      .catch(err => {
+        console.error(err);
+        fetchLatestStateRef.current();
+      });
   }, [applyServerState]);
 
   const handleMarkAlertRead = (id: string) => {
@@ -863,7 +899,7 @@ export default function App() {
         </p>
         <div className="flex items-center gap-3 text-[11px]">
           <span className="text-emerald-700 font-semibold flex items-center gap-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Multi-Device Cloud Sync Active
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Multi-Device Sync Active
           </span>
           <span>·</span>
           <button

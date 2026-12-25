@@ -1,0 +1,505 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all access by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Primitives
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedOwner() {
+      return isVerifiedUser() && request.auth.token.email == 'danielrobert1702@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedOwner() ||
+        (isVerifiedUser() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isValidOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isValidOptionalMap(data, key, maxKeys) {
+      return !(key in data) || (data[key] is map && data[key].keys().size() <= maxKeys);
+    }
+
+    // ---------------------------------------------------------
+    // Entity Validation Blueprints (called on create & update)
+    // ---------------------------------------------------------
+    function isValidAdminMember(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'role', 'createdAt'])
+        && data.uid is string && data.uid == uid && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
+        && data.role == 'admin'
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBankSettings(data) {
+      return data.keys().hasAll([
+          'transfersFrozen',
+          'dailyTransferLimit',
+          'approvalThreshold',
+          'autoFraudFilter',
+          'allowInternationalWires',
+          'ledgerBalanceNote',
+          'customerServicePhone',
+          'fraudHotlinePhone',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.keys().hasOnly([
+          'transfersFrozen',
+          'dailyTransferLimit',
+          'approvalThreshold',
+          'autoFraudFilter',
+          'allowInternationalWires',
+          'ledgerBalanceNote',
+          'customerServicePhone',
+          'fraudHotlinePhone',
+          'updatedAt',
+          'updatedBy'
+        ])
+        && data.transfersFrozen is bool
+        && data.dailyTransferLimit is number && data.dailyTransferLimit >= 0 && data.dailyTransferLimit <= 10000000
+        && data.approvalThreshold is number && data.approvalThreshold >= 0 && data.approvalThreshold <= 10000000
+        && data.autoFraudFilter is bool
+        && data.allowInternationalWires is bool
+        && data.ledgerBalanceNote is string && data.ledgerBalanceNote.size() <= 300
+        && data.customerServicePhone is string && data.customerServicePhone.size() <= 40
+        && data.fraudHotlinePhone is string && data.fraudHotlinePhone.size() <= 40
+        && data.updatedAt is timestamp && data.updatedAt == request.time
+        && data.updatedBy is string && data.updatedBy.size() <= 128;
+    }
+
+    function isValidBankAccount(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'name',
+          'officialName',
+          'type',
+          'lastFour',
+          'fullAccountNumber',
+          'routingNumber',
+          'balance',
+          'sortOrder',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'name',
+          'officialName',
+          'type',
+          'lastFour',
+          'fullAccountNumber',
+          'routingNumber',
+          'balance',
+          'availableBalance',
+          'availableCredit',
+          'creditLimit',
+          'apr',
+          'isLocked',
+          'isAdminFrozen',
+          'frozenReason',
+          'frozenAt',
+          'cardDetails',
+          'sortOrder',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.name is string && data.name.size() <= 120
+        && data.officialName is string && data.officialName.size() <= 160
+        && data.type in ['checking', 'savings', 'credit']
+        && data.lastFour is string && data.lastFour.size() <= 8
+        && data.fullAccountNumber is string && data.fullAccountNumber.size() <= 40
+        && data.routingNumber is string && data.routingNumber.size() <= 20
+        && data.balance is number
+        && isValidOptionalNumber(data, 'availableBalance')
+        && isValidOptionalNumber(data, 'availableCredit')
+        && isValidOptionalNumber(data, 'creditLimit')
+        && isValidOptionalString(data, 'apr', 40)
+        && isValidOptionalBool(data, 'isLocked')
+        && isValidOptionalBool(data, 'isAdminFrozen')
+        && isValidOptionalString(data, 'frozenReason', 300)
+        && isValidOptionalString(data, 'frozenAt', 80)
+        && isValidOptionalMap(data, 'cardDetails', 12)
+        && data.sortOrder is number
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidTransaction(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'accountId',
+          'date',
+          'isoDate',
+          'description',
+          'subtext',
+          'category',
+          'amount',
+          'status',
+          'merchantLogoKey',
+          'referenceNumber',
+          'sortTimestamp',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'accountId',
+          'date',
+          'isoDate',
+          'description',
+          'subtext',
+          'category',
+          'amount',
+          'status',
+          'merchantLogoKey',
+          'memo',
+          'referenceNumber',
+          'transferDetails',
+          'sortTimestamp',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.accountId is string && isValidId(data.accountId)
+        && data.date is string && data.date.size() <= 80
+        && data.isoDate is string && data.isoDate.size() <= 80
+        && data.description is string && data.description.size() <= 200
+        && data.subtext is string && data.subtext.size() <= 240
+        && data.category in ['Groceries', 'Restaurants', 'Shopping', 'Auto & transport', 'Bills & Utilities', 'Income', 'Entertainment', 'Other']
+        && data.amount is number
+        && data.status in ['Posted', 'Pending', 'Declined']
+        && data.merchantLogoKey in ['starbucks', 'amazon', 'deposit', 'shell', 'netflix', 'target', 'apple', 'uber', 'grocery', 'transfer', 'spotify', 'lava', 'republic', 'generic']
+        && isValidOptionalString(data, 'memo', 500)
+        && data.referenceNumber is string && data.referenceNumber.size() <= 120
+        && isValidOptionalMap(data, 'transferDetails', 15)
+        && data.sortTimestamp is number
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidPendingTransfer(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'txId',
+          'fromAccountId',
+          'fromAccountName',
+          'toRecipient',
+          'amount',
+          'date',
+          'timestamp',
+          'memo',
+          'status',
+          'riskScore',
+          'sortTimestamp',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'txId',
+          'fromAccountId',
+          'fromAccountName',
+          'toRecipient',
+          'amount',
+          'date',
+          'timestamp',
+          'memo',
+          'status',
+          'riskScore',
+          'flagReason',
+          'toAccountId',
+          'fundsHeld',
+          'transferDetails',
+          'sortTimestamp',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.txId is string && isValidId(data.txId)
+        && data.fromAccountId is string && isValidId(data.fromAccountId)
+        && data.fromAccountName is string && data.fromAccountName.size() <= 160
+        && data.toRecipient is string && data.toRecipient.size() <= 240
+        && data.amount is number && data.amount >= 0
+        && data.date is string && data.date.size() <= 80
+        && data.timestamp is string && data.timestamp.size() <= 80
+        && data.memo is string && data.memo.size() <= 500
+        && data.status in ['Pending Review', 'Approved', 'Rejected', 'Fraud Hold']
+        && data.riskScore in ['Low', 'Medium', 'High']
+        && isValidOptionalString(data, 'flagReason', 300)
+        && isValidOptionalString(data, 'toAccountId', 128)
+        && isValidOptionalBool(data, 'fundsHeld')
+        && isValidOptionalMap(data, 'transferDetails', 15)
+        && data.sortTimestamp is number
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAlert(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'title',
+          'date',
+          'timestamp',
+          'read',
+          'type',
+          'description',
+          'sortTimestamp',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'title',
+          'date',
+          'timestamp',
+          'read',
+          'type',
+          'description',
+          'sortTimestamp',
+          'updatedAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.title is string && data.title.size() <= 200
+        && data.date is string && data.date.size() <= 80
+        && data.timestamp is string && data.timestamp.size() <= 80
+        && data.read is bool
+        && data.type in ['statement', 'deposit', 'offer', 'security']
+        && data.description is string && data.description.size() <= 500
+        && data.sortTimestamp is number
+        && data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAuditLog(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'timestamp',
+          'operator',
+          'action',
+          'details',
+          'severity',
+          'sortTimestamp',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'timestamp',
+          'operator',
+          'action',
+          'details',
+          'severity',
+          'sortTimestamp',
+          'createdAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.timestamp is string && data.timestamp.size() <= 80
+        && data.operator is string && data.operator.size() <= 120
+        && data.action is string && data.action.size() <= 120
+        && data.details is string && data.details.size() <= 600
+        && data.severity in ['info', 'warning', 'alert']
+        && data.sortTimestamp is number
+        && data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidSupportMessage(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'sender',
+          'senderName',
+          'text',
+          'time',
+          'sortTimestamp',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'sender',
+          'senderName',
+          'text',
+          'time',
+          'readByAdmin',
+          'sortTimestamp',
+          'createdAt'
+        ])
+        && data.id is string && data.id == docId && isValidId(data.id)
+        && data.sender in ['user', 'banker']
+        && data.senderName is string && data.senderName.size() <= 120
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.time is string && data.time.size() <= 80
+        && isValidOptionalBool(data, 'readByAdmin')
+        && data.sortTimestamp is number
+        && data.createdAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isBootstrappedOwner());
+      allow list: if isBootstrappedOwner();
+      allow create: if isBootstrappedOwner()
+        && isValidId(uid)
+        && isValidAdminMember(incoming(), uid)
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isBootstrappedOwner() && isValidId(uid);
+    }
+
+    match /bankConfig/{configId} {
+      allow get: if isAdmin() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && isValidBankSettings(incoming());
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && isValidBankSettings(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'transfersFrozen',
+          'dailyTransferLimit',
+          'approvalThreshold',
+          'autoFraudFilter',
+          'allowInternationalWires',
+          'ledgerBalanceNote',
+          'customerServicePhone',
+          'fraudHotlinePhone',
+          'updatedAt',
+          'updatedBy'
+        ]);
+      allow delete: if false;
+    }
+
+    match /accounts/{accountId} {
+      allow get: if isAdmin() && isValidId(accountId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(accountId)
+        && isValidBankAccount(incoming(), accountId);
+      allow update: if isAdmin()
+        && isValidId(accountId)
+        && isValidBankAccount(incoming(), accountId)
+        && incoming().id == existing().id
+        && incoming().type == existing().type
+        && (
+          // Action: Balance update
+          incoming().diff(existing()).affectedKeys().hasOnly(['balance', 'availableBalance', 'availableCredit', 'updatedAt']) ||
+          // Action: Card lock or admin freeze toggle
+          incoming().diff(existing()).affectedKeys().hasOnly(['isLocked', 'isAdminFrozen', 'frozenReason', 'frozenAt', 'cardDetails', 'updatedAt']) ||
+          // Action: Admin full edit
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'officialName', 'balance', 'availableBalance', 'availableCredit', 'creditLimit',
+            'apr', 'isLocked', 'isAdminFrozen', 'frozenReason', 'frozenAt', 'cardDetails', 'sortOrder', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+
+    match /transactions/{txId} {
+      allow get: if isAdmin() && isValidId(txId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(txId)
+        && isValidTransaction(incoming(), txId)
+        && existsAfter(/databases/$(database)/documents/accounts/$(incoming().accountId));
+      allow update: if isAdmin()
+        && isValidId(txId)
+        && isValidTransaction(incoming(), txId)
+        && incoming().id == existing().id
+        && incoming().accountId == existing().accountId
+        && (
+          // Action: Update memo
+          incoming().diff(existing()).affectedKeys().hasOnly(['memo', 'updatedAt']) ||
+          // Action: Admin approve/decline status resolution
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'subtext', 'memo', 'updatedAt'])
+        );
+      allow delete: if isAdmin() && isValidId(txId);
+    }
+
+    match /pendingTransfers/{ptxId} {
+      allow get: if isAdmin() && isValidId(ptxId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(ptxId)
+        && isValidPendingTransfer(incoming(), ptxId)
+        && existsAfter(/databases/$(database)/documents/transactions/$(incoming().txId));
+      allow update: if isAdmin()
+        && isValidId(ptxId)
+        && isValidPendingTransfer(incoming(), ptxId)
+        && incoming().id == existing().id
+        && incoming().txId == existing().txId
+        && incoming().fromAccountId == existing().fromAccountId
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'flagReason', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(ptxId);
+    }
+
+    match /alerts/{alertId} {
+      allow get: if isAdmin() && isValidId(alertId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(alertId)
+        && isValidAlert(incoming(), alertId);
+      allow update: if isAdmin()
+        && isValidId(alertId)
+        && isValidAlert(incoming(), alertId)
+        && incoming().id == existing().id
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(alertId);
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(logId)
+        && isValidAuditLog(incoming(), logId);
+      // Audit logs are immutable
+      allow update, delete: if false;
+    }
+
+    match /supportMessages/{msgId} {
+      allow get: if isAdmin() && isValidId(msgId);
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(msgId)
+        && isValidSupportMessage(incoming(), msgId)
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(msgId)
+        && isValidSupportMessage(incoming(), msgId)
+        && incoming().id == existing().id
+        && incoming().sender == existing().sender
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['readByAdmin']);
+      allow delete: if isAdmin() && isValidId(msgId);
+    }
+  }
+}

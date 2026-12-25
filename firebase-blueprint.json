@@ -1,0 +1,289 @@
+{
+  "entities": {
+    "AdminMember": {
+      "title": "AdminMember",
+      "description": "Authorized Google account granted admin access to the shared bank database.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "BankSettings": {
+      "title": "BankSettings",
+      "description": "Global admin policy and customer service configuration.",
+      "type": "object",
+      "properties": {
+        "transfersFrozen": { "type": "boolean" },
+        "dailyTransferLimit": { "type": "number" },
+        "approvalThreshold": { "type": "number" },
+        "autoFraudFilter": { "type": "boolean" },
+        "allowInternationalWires": { "type": "boolean" },
+        "ledgerBalanceNote": { "type": "string", "maxLength": 300 },
+        "customerServicePhone": { "type": "string", "maxLength": 40 },
+        "fraudHotlinePhone": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "updatedBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "transfersFrozen",
+        "dailyTransferLimit",
+        "approvalThreshold",
+        "autoFraudFilter",
+        "allowInternationalWires",
+        "ledgerBalanceNote",
+        "customerServicePhone",
+        "fraudHotlinePhone",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "Checking, savings, or credit card account record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "officialName": { "type": "string", "maxLength": 160 },
+        "type": { "type": "string", "enum": ["checking", "savings", "credit"] },
+        "lastFour": { "type": "string", "maxLength": 8 },
+        "fullAccountNumber": { "type": "string", "maxLength": 40 },
+        "routingNumber": { "type": "string", "maxLength": 20 },
+        "balance": { "type": "number" },
+        "availableBalance": { "type": "number" },
+        "availableCredit": { "type": "number" },
+        "creditLimit": { "type": "number" },
+        "apr": { "type": "string", "maxLength": 40 },
+        "isLocked": { "type": "boolean" },
+        "isAdminFrozen": { "type": "boolean" },
+        "frozenReason": { "type": "string", "maxLength": 300 },
+        "frozenAt": { "type": "string", "maxLength": 80 },
+        "cardDetails": { "type": "object" },
+        "sortOrder": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "name",
+        "officialName",
+        "type",
+        "lastFour",
+        "fullAccountNumber",
+        "routingNumber",
+        "balance",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Account transaction history item with optional wire transfer details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "accountId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 80 },
+        "isoDate": { "type": "string", "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 200 },
+        "subtext": { "type": "string", "maxLength": 240 },
+        "category": {
+          "type": "string",
+          "enum": ["Groceries", "Restaurants", "Shopping", "Auto & transport", "Bills & Utilities", "Income", "Entertainment", "Other"]
+        },
+        "amount": { "type": "number" },
+        "status": { "type": "string", "enum": ["Posted", "Pending", "Declined"] },
+        "merchantLogoKey": {
+          "type": "string",
+          "enum": ["starbucks", "amazon", "deposit", "shell", "netflix", "target", "apple", "uber", "grocery", "transfer", "spotify", "lava", "republic", "generic"]
+        },
+        "memo": { "type": "string", "maxLength": 500 },
+        "referenceNumber": { "type": "string", "maxLength": 120 },
+        "transferDetails": { "type": "object" },
+        "sortTimestamp": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "accountId",
+        "date",
+        "isoDate",
+        "description",
+        "subtext",
+        "category",
+        "amount",
+        "status",
+        "merchantLogoKey",
+        "referenceNumber",
+        "sortTimestamp",
+        "updatedAt"
+      ]
+    },
+    "PendingTransfer": {
+      "title": "PendingTransfer",
+      "description": "Transfer item awaiting or resolved by administrator approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromAccountId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromAccountName": { "type": "string", "maxLength": 160 },
+        "toRecipient": { "type": "string", "maxLength": 240 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 80 },
+        "timestamp": { "type": "string", "maxLength": 80 },
+        "memo": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["Pending Review", "Approved", "Rejected", "Fraud Hold"] },
+        "riskScore": { "type": "string", "enum": ["Low", "Medium", "High"] },
+        "flagReason": { "type": "string", "maxLength": 300 },
+        "toAccountId": { "type": "string", "maxLength": 128 },
+        "fundsHeld": { "type": "boolean" },
+        "transferDetails": { "type": "object" },
+        "sortTimestamp": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "txId",
+        "fromAccountId",
+        "fromAccountName",
+        "toRecipient",
+        "amount",
+        "date",
+        "timestamp",
+        "memo",
+        "status",
+        "riskScore",
+        "sortTimestamp",
+        "updatedAt"
+      ]
+    },
+    "AlertNotification": {
+      "title": "AlertNotification",
+      "description": "Account activity and security alerts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "date": { "type": "string", "maxLength": 80 },
+        "timestamp": { "type": "string", "maxLength": 80 },
+        "read": { "type": "boolean" },
+        "type": { "type": "string", "enum": ["statement", "deposit", "offer", "security"] },
+        "description": { "type": "string", "maxLength": 500 },
+        "sortTimestamp": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "title",
+        "date",
+        "timestamp",
+        "read",
+        "type",
+        "description",
+        "sortTimestamp",
+        "updatedAt"
+      ]
+    },
+    "AuditLogItem": {
+      "title": "AuditLogItem",
+      "description": "Immutable record of administrative operations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 80 },
+        "operator": { "type": "string", "maxLength": 120 },
+        "action": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 600 },
+        "severity": { "type": "string", "enum": ["info", "warning", "alert"] },
+        "sortTimestamp": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "timestamp",
+        "operator",
+        "action",
+        "details",
+        "severity",
+        "sortTimestamp",
+        "createdAt"
+      ]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Customer service live chat message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sender": { "type": "string", "enum": ["user", "banker"] },
+        "senderName": { "type": "string", "maxLength": 120 },
+        "text": { "type": "string", "maxLength": 1000 },
+        "time": { "type": "string", "maxLength": 80 },
+        "readByAdmin": { "type": "boolean" },
+        "sortTimestamp": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "sender",
+        "senderName",
+        "text",
+        "time",
+        "sortTimestamp",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMember" },
+      "description": "Trusted admin role assignments managed only by the bootstrapped owner."
+    },
+    "/bankConfig/{configId}": {
+      "schema": { "$ref": "#/entities/BankSettings" },
+      "description": "Global banking settings and WhatsApp support numbers."
+    },
+    "/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Checking, savings, and credit accounts synchronized across devices."
+    },
+    "/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Real-time transaction history across accounts."
+    },
+    "/pendingTransfers/{ptxId}": {
+      "schema": { "$ref": "#/entities/PendingTransfer" },
+      "description": "Transfers awaiting or resolved by administrator approval."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/AlertNotification" },
+      "description": "Account and security notifications."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogItem" },
+      "description": "Operator audit log entries."
+    },
+    "/supportMessages/{msgId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Live customer support chat messages."
+    }
+  }
+}

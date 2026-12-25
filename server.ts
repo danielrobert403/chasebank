@@ -25,7 +25,8 @@ const STATE_FILE = path.join(DATA_DIR, 'bank-state.json');
 
 interface PersistedBankState {
   revision: number;
-  lastModifiedAt?: number;
+  lastModifiedAt: number;
+  serverBootId: string;
   accounts: BankAccount[];
   transactions: Transaction[];
   alerts: AlertNotification[];
@@ -34,6 +35,18 @@ interface PersistedBankState {
   auditLogs: AuditLogItem[];
   supportMessages: SupportMessage[];
 }
+
+// Unique per-process boot identifier so clients immediately detect server restarts
+const serverBootId = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+// Ensure mobile browsers and proxies never cache banking API responses
+app.use('/api/bank', (_req: Request, res: Response, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  res.setHeader('Surrogate-Control', 'no-store');
+  next();
+});
 
 // Authoritative Cross-Device Bank State
 let revision = 0;
@@ -50,6 +63,7 @@ function getFullState(): PersistedBankState {
   return {
     revision,
     lastModifiedAt,
+    serverBootId,
     accounts,
     transactions,
     alerts,
@@ -88,7 +102,7 @@ function loadStateFromDisk() {
       if (Array.isArray(parsed.pendingTransfers)) pendingTransfers = parsed.pendingTransfers;
       if (Array.isArray(parsed.auditLogs)) auditLogs = parsed.auditLogs;
       if (Array.isArray(parsed.supportMessages)) supportMessages = parsed.supportMessages;
-      console.log(`Loaded persisted bank state (revision ${revision}, ${transactions.length} transactions).`);
+      console.log(`Loaded persisted bank state (revision ${revision}, ${transactions.length} transactions, boot ${serverBootId}).`);
     }
   } catch (err) {
     console.error('Failed to load persisted bank state from disk:', err);
@@ -100,27 +114,33 @@ loadStateFromDisk();
 // Connected Realtime SSE Clients
 const sseClients = new Set<Response>();
 
+function safeWriteSSE(client: Response, chunk: string): boolean {
+  if (client.writableEnded || client.destroyed) {
+    sseClients.delete(client);
+    return false;
+  }
+  try {
+    client.write(chunk);
+    return true;
+  } catch {
+    sseClients.delete(client);
+    return false;
+  }
+}
+
 function broadcastState(payloadStr?: string) {
   const dataStr = payloadStr ?? JSON.stringify(getFullState());
   for (const client of Array.from(sseClients)) {
-    try {
-      client.write(`data: ${dataStr}\n\n`);
-    } catch {
-      sseClients.delete(client);
-    }
+    safeWriteSSE(client, `data: ${dataStr}\n\n`);
   }
 }
 
 // Keepalive heartbeat so proxies and mobile browsers do not drop idle SSE connections
 setInterval(() => {
   for (const client of Array.from(sseClients)) {
-    try {
-      client.write(`: keepalive\n\n`);
-    } catch {
-      sseClients.delete(client);
-    }
+    safeWriteSSE(client, `: keepalive\n\n`);
   }
-}, 20000);
+}, 15000);
 
 function getRealtimeDateString(): string {
   const now = new Date();
@@ -135,7 +155,7 @@ function getRealtimeTimeString(): string {
 
 function commitAndBroadcast() {
   revision += 1;
-  lastModifiedAt = Date.now();
+  lastModifiedAt = Math.max(Date.now(), lastModifiedAt + 1);
   saveStateToDisk();
   broadcastState();
 }
@@ -150,9 +170,7 @@ app.get('/api/bank/events', (req: Request, res: Response) => {
   });
   res.flushHeaders?.();
 
-  try {
-    res.write(`data: ${JSON.stringify(getFullState())}\n\n`);
-  } catch {
+  if (!safeWriteSSE(res, `data: ${JSON.stringify(getFullState())}\n\n`)) {
     return;
   }
 
@@ -163,20 +181,18 @@ app.get('/api/bank/events', (req: Request, res: Response) => {
   };
 
   req.on('close', cleanup);
+  req.on('aborted', cleanup);
+  res.on('close', cleanup);
   res.on('error', cleanup);
 });
 
 // 2. Fetch Full State
 app.get('/api/bank/state', (_req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('Expires', '0');
   res.json(getFullState());
 });
 
 // 2.5. Restore state from client backup ONLY when server started clean (revision === 0)
 app.post('/api/bank/sync-state', (req: Request, res: Response) => {
-  res.setHeader('Cache-Control', 'no-store');
   const incoming = req.body as Partial<PersistedBankState>;
   if (
     revision === 0 &&
@@ -186,7 +202,7 @@ app.post('/api/bank/sync-state', (req: Request, res: Response) => {
     Array.isArray(incoming.transactions)
   ) {
     revision = incoming.revision;
-    lastModifiedAt = typeof incoming.lastModifiedAt === 'number' ? incoming.lastModifiedAt : Date.now();
+    lastModifiedAt = Math.max(Date.now(), typeof incoming.lastModifiedAt === 'number' ? incoming.lastModifiedAt : 0);
     accounts = incoming.accounts;
     transactions = incoming.transactions;
     if (Array.isArray(incoming.alerts)) alerts = incoming.alerts;
