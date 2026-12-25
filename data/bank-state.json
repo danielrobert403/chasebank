@@ -1,6 +1,6 @@
 {
-  "revision": 6,
-  "lastModifiedAt": 1798157400000,
+  "revision": 8,
+  "lastModifiedAt": 1798159400000,
   "accounts": [
     {
       "id": "chk-3421",
@@ -10,8 +10,8 @@
       "lastFour": "3421",
       "fullAccountNumber": "492019483421",
       "routingNumber": "021000021",
-      "balance": 173944.65,
-      "availableBalance": 173944.65,
+      "balance": 258944.65,
+      "availableBalance": 258944.65,
       "isLocked": false,
       "isAdminFrozen": true,
       "frozenReason": "Administrative security freeze placed on this account.",
@@ -110,6 +110,20 @@
         "referenceNumber": "WIRE-2026-1224-025",
         "memo": "FedWire Transfer"
       }
+    },
+    {
+      "id": "tx-tour-85000",
+      "accountId": "chk-3421",
+      "date": "Dec 13, 2026",
+      "isoDate": "2026-12-13T12:00:00.000Z",
+      "description": "Tour Earnings",
+      "subtext": "Tour Earnings · Direct Deposit",
+      "category": "Income",
+      "amount": 85000,
+      "status": "Posted",
+      "merchantLogoKey": "deposit",
+      "referenceNumber": "ACH-2026-1213-085",
+      "memo": "Tour earnings income payout"
     },
     {
       "id": "tx-1796148160717",
